@@ -44,7 +44,7 @@ export function setLockoutTimeout(ms: number): void {
 
 export function isScreenLocked(): boolean {
   try {
-    return sessionStorage.getItem(LOCK_STATE_KEY) === '1';
+    return sessionStorage.getItem(LOCK_STATE_KEY) === '1' || localStorage.getItem(LOCK_STATE_KEY) === '1';
   } catch {
     return false;
   }
@@ -54,8 +54,10 @@ export function setScreenLocked(locked: boolean): void {
   try {
     if (locked) {
       sessionStorage.setItem(LOCK_STATE_KEY, '1');
+      localStorage.setItem(LOCK_STATE_KEY, '1');
     } else {
       sessionStorage.removeItem(LOCK_STATE_KEY);
+      localStorage.removeItem(LOCK_STATE_KEY);
     }
   } catch {
     // ignore

@@ -83,7 +83,8 @@ Deno.serve(async (req) => {
     // Entries whose custom-field values contain the phone (phone stored as a text custom field)
     const { data: matchingValues } = await supabase
       .from('gd_entry_custom_values')
-      .select('gd_entry_id, value')
+      .select('gd_entry_id, value, goods_damaged_entries!inner(admin_id)')
+      .eq('goods_damaged_entries.admin_id', adminId)
       .ilike('value', `%${last10}`);
     const entryIds = Array.from(new Set((matchingValues || []).map((v: any) => v.gd_entry_id).filter(Boolean)));
 

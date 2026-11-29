@@ -396,7 +396,7 @@ export function makeImageCell(imageUrls: string[]): CellContent {
   }
   const imgs = imageUrls.slice(0, 3).map(
     (url) =>
-      `<img src="${url}" style="width:32px;height:32px;object-fit:cover;border-radius:4px;border:1px solid #e5e7eb;" onerror="this.style.display='none'" />`
+      `<img src="${escapeHtml(String(url))}" style="width:32px;height:32px;object-fit:cover;border-radius:4px;border:1px solid #e5e7eb;" onerror="this.style.display='none'" />`
   ).join(' ');
   return { html: `<div style="display:flex;gap:4px;align-items:center;justify-content:center;">${imgs}</div>` };
 }

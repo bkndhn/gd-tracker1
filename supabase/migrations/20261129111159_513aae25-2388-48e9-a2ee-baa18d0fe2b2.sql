@@ -1,0 +1,1 @@
+REVOKE EXECUTE ON FUNCTION public.protect_session_revocation() FROM PUBLIC, anon, authenticated;

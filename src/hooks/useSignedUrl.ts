@@ -18,7 +18,7 @@ export function useSignedUrl(url: string | null | undefined): string {
     let cancelled = false;
     supabase.storage
       .from(parsed.bucket)
-      .createSignedUrl(parsed.path, 300)
+      .createSignedUrl(parsed.path, 60)
       .then(({ data, error }) => {
         if (!cancelled) {
           setSignedUrl(data?.signedUrl || url);

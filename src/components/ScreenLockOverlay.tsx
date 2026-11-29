@@ -27,7 +27,8 @@ export const ScreenLockOverlay = ({ onUnlock, onSignOut }: ScreenLockOverlayProp
   const role = (profile as any)?.role || 'staff';
   const name = (profile as any)?.name || userEmail.split('@')[0] || 'User';
 
-  const userHasPin = hasQuickPin(userId);
+  // Unlock always requires the server-verified account password (local PINs can be brute-forced offline)
+  const userHasPin = false;
   const pinInputRef = useRef<HTMLInputElement>(null);
   const passInputRef = useRef<HTMLInputElement>(null);
 

@@ -60,7 +60,7 @@ async function fetchImageAsBase64(imageUrl: string): Promise<{ base64: string; e
     else if (contentType.includes('gif')) extension = 'gif';
     return { base64, extension };
   } catch (error) {
-    console.error('Error fetching image:', imageUrl, error);
+    console.error('Error fetching image for export:', error instanceof Error ? error.message : 'unknown');
     return null;
   }
 }
