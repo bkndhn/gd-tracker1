@@ -35,7 +35,7 @@ export const PWAInstallPrompt: React.FC = () => {
     <>
       {/* Floating Initial Banner for Non-Installed Phones & Browsers */}
       {initialPromptVisible && (
-        <div className="fixed bottom-24 inset-x-4 max-w-sm mx-auto md:bottom-6 md:right-6 md:left-auto md:w-96 z-40 animate-in fade-in slide-in-from-bottom-4 duration-300">
+        <div className="fixed bottom-[calc(10rem+env(safe-area-inset-bottom))] inset-x-4 max-w-sm mx-auto md:bottom-24 md:right-6 md:left-auto md:w-96 z-40 animate-in fade-in slide-in-from-bottom-4 duration-300">
           <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-card/95 dark:bg-card/95 backdrop-blur-xl border border-border/80 shadow-[0_16px_36px_-6px_rgba(0,0,0,0.28)] ring-1 ring-black/5 dark:ring-white/10">
             <div className="flex items-center gap-3 min-w-0">
               <AppLogo variant="icon" size="md" animated />

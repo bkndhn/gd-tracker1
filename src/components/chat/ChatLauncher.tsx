@@ -9,10 +9,10 @@ export function ChatLauncher() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button onClick={() => setOpen(true)} size="icon" aria-label="Open team chat"
+      {!open && <Button onClick={() => setOpen(true)} size="icon" aria-label="Open team chat"
         className="fixed right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] lg:bottom-6 z-40 h-14 w-14 rounded-full shadow-lg">
         <MessageCircle className="h-6 w-6" />
-      </Button>
+      </Button>}
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="right" className="w-full sm:max-w-xl p-2 pt-10">
           <SheetHeader className="sr-only"><SheetTitle>Team chat</SheetTitle></SheetHeader>
