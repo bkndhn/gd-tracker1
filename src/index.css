@@ -334,3 +334,22 @@ All colors MUST be HSL.
   main table tr { min-height: 52px; }
   main [role="dialog"] button { min-height: 44px; }
 }
+
+/* Phone (393px-class) refinements: tabs scroll inside the screen, cards breathe, nothing hides behind the bottom bar */
+@media (max-width: 767px) {
+  main [role="tablist"] {
+    min-width: 0 !important; max-width: 100%;
+    scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain; justify-content: flex-start;
+  }
+  main [role="tablist"] > [role="tab"] {
+    scroll-snap-align: start; white-space: nowrap; padding-left: 0.875rem; padding-right: 0.875rem;
+    -webkit-tap-highlight-color: transparent;
+  }
+  main [role="tablist"] > [role="tab"] svg { flex-shrink: 0; }
+  main [class*="rounded-lg"][class*="border"][class*="bg-card"] > [class*="p-6"] { padding: 1rem; }
+  main .overflow-x-auto { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+  main { padding-bottom: calc(7rem + env(safe-area-inset-bottom)) !important; overflow-x: hidden; }
+  main img, main canvas, main svg.recharts-surface { max-width: 100%; }
+  main button svg { flex-shrink: 0; }
+}
