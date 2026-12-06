@@ -433,6 +433,118 @@ export type Database = {
         }
         Relationships: []
       }
+      customer_conversations: {
+        Row: {
+          admin_id: string
+          created_at: string
+          customer_name: string | null
+          deleted_at: string | null
+          id: string
+          last_customer_message_at: string | null
+          opted_in: boolean
+          opted_out_at: string | null
+          phone: string
+          shop_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          admin_id: string
+          created_at?: string
+          customer_name?: string | null
+          deleted_at?: string | null
+          id?: string
+          last_customer_message_at?: string | null
+          opted_in?: boolean
+          opted_out_at?: string | null
+          phone: string
+          shop_id: string
+          updated_at?: string
+        }
+        Update: {
+          admin_id?: string
+          created_at?: string
+          customer_name?: string | null
+          deleted_at?: string | null
+          id?: string
+          last_customer_message_at?: string | null
+          opted_in?: boolean
+          opted_out_at?: string | null
+          phone?: string
+          shop_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_conversations_shop_id_fkey"
+            columns: ["shop_id"]
+            isOneToOne: false
+            referencedRelation: "shops"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      customer_messages: {
+        Row: {
+          admin_id: string
+          body: string
+          conversation_id: string
+          created_at: string
+          delivery_status: string
+          direction: string
+          id: string
+          provider_message_id: string | null
+          sender_id: string | null
+          shop_id: string
+          template_name: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          admin_id: string
+          body: string
+          conversation_id: string
+          created_at?: string
+          delivery_status?: string
+          direction: string
+          id?: string
+          provider_message_id?: string | null
+          sender_id?: string | null
+          shop_id: string
+          template_name?: string | null
+          updated_at?: string
+        }
+        Update: {
+          admin_id?: string
+          body?: string
+          conversation_id?: string
+          created_at?: string
+          delivery_status?: string
+          direction?: string
+          id?: string
+          provider_message_id?: string | null
+          sender_id?: string | null
+          shop_id?: string
+          template_name?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_messages_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "customer_conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "customer_messages_shop_id_fkey"
+            columns: ["shop_id"]
+            isOneToOne: false
+            referencedRelation: "shops"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       customer_types: {
         Row: {
           admin_id: string | null
@@ -795,6 +907,65 @@ export type Database = {
             columns: ["size_id"]
             isOneToOne: false
             referencedRelation: "sizes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      product_arrival_candidates: {
+        Row: {
+          admin_id: string
+          created_at: string
+          entry_id: string
+          id: string
+          requirement_id: string
+          reviewed_by: string | null
+          shop_id: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          admin_id: string
+          created_at?: string
+          entry_id: string
+          id?: string
+          requirement_id: string
+          reviewed_by?: string | null
+          shop_id: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          admin_id?: string
+          created_at?: string
+          entry_id?: string
+          id?: string
+          requirement_id?: string
+          reviewed_by?: string | null
+          shop_id?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_arrival_candidates_entry_id_fkey"
+            columns: ["entry_id"]
+            isOneToOne: false
+            referencedRelation: "goods_damaged_entries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_arrival_candidates_requirement_id_fkey"
+            columns: ["requirement_id"]
+            isOneToOne: false
+            referencedRelation: "stock_requirements"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_arrival_candidates_shop_id_fkey"
+            columns: ["shop_id"]
+            isOneToOne: false
+            referencedRelation: "shops"
             referencedColumns: ["id"]
           },
         ]
@@ -1407,6 +1578,33 @@ export type Database = {
           },
         ]
       }
+      user_roles: {
+        Row: {
+          role: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          role: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          role?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_roles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_sessions: {
         Row: {
           admin_id: string | null
@@ -1607,6 +1805,42 @@ export type Database = {
           },
         ]
       }
+      warehouse_category_routes: {
+        Row: {
+          admin_id: string
+          category: string
+          created_at: string
+          id: string
+          updated_at: string
+          warehouse_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          admin_id: string
+          category: string
+          created_at?: string
+          id?: string
+          updated_at?: string
+          warehouse_id: string
+        }
+        Update: {
+          admin_id?: string
+          category?: string
+          created_at?: string
+          id?: string
+          updated_at?: string
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "warehouse_category_routes_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       weekly_digests: {
         Row: {
           admin_id: string
@@ -1664,7 +1898,15 @@ export type Database = {
         Args: { _admin_id: string; _shop_id: string }
         Returns: boolean
       }
+      can_fulfil_category: {
+        Args: { _admin_id: string; _category: string; _shop_id: string }
+        Returns: boolean
+      }
       can_fulfil_requirement: {
+        Args: { _admin_id: string; _shop_id: string }
+        Returns: boolean
+      }
+      can_operate_shop: {
         Args: { _admin_id: string; _shop_id: string }
         Returns: boolean
       }
@@ -1721,6 +1963,10 @@ export type Database = {
       get_user_admin_id_secure: { Args: { user_uuid: string }; Returns: string }
       get_user_role_secure: { Args: { user_uuid: string }; Returns: string }
       get_user_shop_id_secure: { Args: { user_uuid: string }; Returns: string }
+      inspect_staff_permissions: {
+        Args: { _category: string; _shop_id: string; _user_id: string }
+        Returns: Json
+      }
       is_super_admin: { Args: { user_uuid: string }; Returns: boolean }
       verify_cron_secret: { Args: { _secret: string }; Returns: boolean }
     }
