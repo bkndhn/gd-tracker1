@@ -17,6 +17,8 @@ import { sanitizeNotes } from '@/utils/security';
 import { isValidPhone, normalizePhone, PHONE_RULE_MESSAGE } from '@/lib/whatsappFollowUp';
 import { useRepeatVisitorHint, repeatHintText } from '@/hooks/useCustomerProfile';
 import { History } from 'lucide-react';
+import { SubmissionReview } from '@/components/operations/SubmissionReview';
+import { assignmentDefaults } from '@/lib/assignmentDefaults';
 import { formatISTDate } from '@/lib/dateUtils';
 
 
@@ -59,11 +61,12 @@ const RepeatVisitorBanner = ({ phone }: { phone: string }) => {
 export const LostVisitForm = () => {
   const { t } = useTranslation();
   const { profile } = useAuth();
-  const { shops, loading: dataLoading } = useCachedData();
+  const { shops, categories, sizes, loading: dataLoading } = useCachedData();
   const { isOnline, pendingCount, saveOfflineEntry } = useOfflineSync();
   const queryClient = useQueryClient();
 
   const [loading, setLoading] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [userShop, setUserShop] = useState<any>(null);
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
   const [customFieldOptions, setCustomFieldOptions] = useState<Record<string, CustomFieldOption[]>>({});
@@ -169,6 +172,15 @@ export const LostVisitForm = () => {
   }, [profile, shops]);
 
   useEffect(() => {
+    const defaults = assignmentDefaults(customFields, customFieldOptions, {
+      shopId: profile?.shop_id, categoryId: profile?.default_category_id, sizeId: profile?.default_size_id,
+      categoryName: categories.find(c => c.id === profile?.default_category_id)?.name,
+      sizeName: sizes.find(s => s.id === profile?.default_size_id)?.size,
+    });
+    setCustomFieldValues(prev => ({ ...defaults, ...prev }));
+  }, [customFields, customFieldOptions, profile?.shop_id, profile?.default_category_id, profile?.default_size_id, categories, sizes, formKey]);
+
+  useEffect(() => {
     const notesInput = document.querySelector('textarea#notes') as HTMLTextAreaElement;
     if (notesInput && !dataLoading) setTimeout(() => notesInput.focus(), 100);
   }, [dataLoading]);
@@ -272,8 +284,9 @@ export const LostVisitForm = () => {
     return opt?.legacy_id || null;
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (e?: React.FormEvent, confirmed = false) => {
+    e?.preventDefault();
+    if (loading) return;
     if (!profile) return;
 
     if (!notes.trim() && !voiceNoteFile) {
@@ -310,6 +323,7 @@ export const LostVisitForm = () => {
       return;
     }
 
+    if (!confirmed) { setReviewOpen(true); return; }
     setLoading(true);
     const sanitizedNotes = sanitizeNotes(notes.trim(), 1000);
 
@@ -414,6 +428,7 @@ export const LostVisitForm = () => {
   };
 
   const resetForm = () => {
+    setReviewOpen(false);
     setNotes('');
     setSelectedImages([]);
     setVoiceNoteFile(null);
@@ -476,7 +491,7 @@ export const LostVisitForm = () => {
             </div>
           ) : null}
 
-          {customFields.map((field) => {
+          {customFields.filter(f => !(profile?.shop_id && f.is_standard && f.standard_key === 'shop')).map((field) => {
             const type = field.field_type || 'dropdown';
             const fieldOptions = customFieldOptions[field.id] || [];
             const value = customFieldValues[field.id] || '';
@@ -578,6 +593,9 @@ export const LostVisitForm = () => {
             {loading ? t('form.submitting') : entryLimitReached ? t('form.entryLimitReached') : t('form.saveVisit')}
           </Button>
         </form>
+        <SubmissionReview open={reviewOpen} onOpenChange={setReviewOpen} title="Review visit"
+          rows={[{ label: 'Shop', value: shops.find(s => s.id === (profile?.shop_id || resolveLegacyId('shop') || shopFallbackId))?.name || '' }, { label: 'Recorded by', value: profile?.name || '' }, ...customFields.filter(f => f.standard_key !== 'shop').map(f => ({ label: f.name, value: (customFieldOptions[f.id] || []).find(o => o.id === customFieldValues[f.id])?.value || customFieldValues[f.id] || '' }))]}
+          notes={notes} images={selectedImages} voice={voiceNoteFile} busy={loading} onConfirm={() => handleSubmit(undefined, true)} />
       </CardContent>
     </Card>
   );

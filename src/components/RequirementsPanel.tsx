@@ -45,6 +45,9 @@ import { RequirementsMonthlySummary } from '@/components/RequirementsMonthlySumm
 import { ScanLine, Boxes } from 'lucide-react';
 import { printRequirementStickers } from '@/lib/requirementSticker';
 import { StockLevelsImport } from '@/components/StockLevelsImport';
+import { SubmissionReview } from '@/components/operations/SubmissionReview';
+import { assignmentDefaults } from '@/lib/assignmentDefaults';
+import { useCachedData } from '@/hooks/useCachedData';
 import { StockInventory } from '@/components/StockInventory';
 
 const STATUS_TONE: Record<string, string> = {
@@ -68,6 +71,11 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
   const { t } = useTranslation();
   const { profile, user, adminId } = useAuth();
   const { notifyNewRequirement, notifyDispatched, notifyReceived } = usePushNotifications();
+  const { categories, sizes } = useCachedData();
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewRows, setReviewRows] = useState<{ label: string; value: string }[]>([]);
+  const [defaultCycle, setDefaultCycle] = useState(0);
+  const [warehouseRoutes, setWarehouseRoutes] = useState<{ category: string; warehouse_id: string }[]>([]);
   const p = profile as any;
   const effectiveAdminId = adminId || p?.admin_id || profile?.id;
   const role = p?.role as string | undefined;
@@ -108,6 +116,16 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
       setForm(f => ({ ...f, shop_id: visibleShops[0].id }));
     }
   }, [p?.shop_id, visibleShops]);
+
+  useEffect(() => {
+    if (!effectiveAdminId) return;
+    supabase.from('warehouse_category_routes').select('category,warehouse_id').eq('admin_id', effectiveAdminId).then(({data}) => setWarehouseRoutes(data || []));
+  }, [effectiveAdminId]);
+  useEffect(() => {
+    const defaults = assignmentDefaults(reqCustomFields, reqCustomOptions, { categoryId: p?.default_category_id, sizeId: p?.default_size_id,
+      categoryName: categories.find(c => c.id === p?.default_category_id)?.name, sizeName: sizes.find(s => s.id === p?.default_size_id)?.size }, true);
+    setCustomFormValues(prev => ({ ...defaults, ...prev }));
+  }, [reqCustomFields, reqCustomOptions, p?.default_category_id, p?.default_size_id, categories, sizes, defaultCycle]);
 
   // filters
   const [showFilters, setShowFilters] = useState(false);
@@ -447,7 +465,8 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
     toast.success(`Exported ${targetRows.length} items to CSV`);
   };
 
-  const submit = async () => {
+  const submit = async (confirmed = false) => {
+    if (saving) return;
     if (!form.shop_id) return toast.error('Choose a shop');
 
     // Validate mandatory custom fields
@@ -528,6 +547,12 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
       }
     });
 
+    if (!Number.isInteger(resolvedQuantity) || resolvedQuantity <= 0) return toast.error('Quantity must be a positive whole number');
+    if (!confirmed) {
+      const routeCount = warehouseRoutes.filter(r => r.category.trim().toLowerCase() === resolvedCategory?.trim().toLowerCase()).length;
+      setReviewRows([{ label: 'Shop', value: visibleShops.find(s => s.id === form.shop_id)?.name || '' }, { label: 'Recorded by', value: profile?.name || '' }, ...visibleRequirementFields.map(f => ({ label: f.name, value: finalCustomValues[f.id] || '' })), { label: 'Warehouse routing', value: routeCount ? `${routeCount} category assignment(s), limited to warehouse shop access` : 'No category route configured — admin review required' }]);
+      setReviewOpen(true); return;
+    }
     const ok = await createRequirement({
       shop_id: form.shop_id,
       size: resolvedSize,
@@ -539,6 +564,8 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
     });
 
     if (ok) {
+      setReviewOpen(false);
+      setDefaultCycle(c => c + 1);
       notifyNewRequirement({
         size: resolvedSize,
         quantity: resolvedQuantity,
@@ -587,7 +614,7 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
     }
   };
 
-  const canFulfil = (r: StockRequirement) => isWarehouse || isAdmin;
+  const canFulfil = (r: StockRequirement) => isAdmin || (isWarehouse && warehouseRoutes.some(w => w.warehouse_id === profile?.id && w.category.trim().toLowerCase() === r.category?.trim().toLowerCase()) && (p?.warehouse_all_shops || p?.warehouse_shop_ids?.includes(r.shop_id)));
   const canReceive = (r: StockRequirement) =>
     isAdmin || isManager || (r.requested_by === user?.id) || (p?.shop_id && r.shop_id === p.shop_id);
 
@@ -922,7 +949,7 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
                   placeholder="Add any specific instructions or notes"
                 />
               </div>
-              <Button onClick={submit} disabled={saving} className="w-full sm:w-auto gap-2">
+              <Button onClick={() => submit()} disabled={saving} className="w-full sm:w-auto gap-2">
                 <PackagePlus className="h-4 w-4" />
                 {saving ? 'Requesting…' : 'Request Stock'}
               </Button>
@@ -1327,6 +1354,7 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
         />
       </Tabs>
 
+      <SubmissionReview open={reviewOpen} onOpenChange={setReviewOpen} title="Review stock requirement" rows={reviewRows} notes={form.note} busy={saving} onConfirm={() => submit(true)} />
       {/* Workflow Confirmation Dialog */}
       <Dialog open={!!action} onOpenChange={o => !o && setAction(null)}>
         <DialogContent className="sm:max-w-md">
