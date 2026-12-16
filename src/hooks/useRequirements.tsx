@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
+import { canRaiseForShop } from '@/lib/operationPermissions';
 import { toast } from 'sonner';
 
 export type RequirementStatus = 'requested' | 'packed' | 'moved' | 'received' | 'rejected';
@@ -153,6 +154,7 @@ export const useRequirements = () => {
 
   const createRequirement = useCallback(async (input: NewRequirement) => {
     if (!tenantId || !user?.id) { toast.error('No account context'); return false; }
+    if (!canRaiseForShop(role, p?.shop_id, input.shop_id)) { toast.error('Requirements must use your assigned shop'); return false; }
     setSaving(true);
     try {
       // Monthly cap set by the super admin for this account
@@ -218,7 +220,7 @@ export const useRequirements = () => {
     } finally {
       setSaving(false);
     }
-  }, [tenantId, user?.id, p?.name, p?.email, shops, fetchAll]);
+  }, [tenantId, user?.id, p?.name, p?.email, p?.shop_id, role, shops, fetchAll]);
 
   const updateStatus = useCallback(async (
     req: StockRequirement,
@@ -251,7 +253,7 @@ export const useRequirements = () => {
     try {
       const { error } = await (supabase.from('stock_requirements') as any)
         .update(patch)
-        .eq('id', req.id);
+        .eq('id', req.id).eq('status', req.status).select('id').single();
       if (error) throw error;
 
       await (supabase.from('stock_requirement_events') as any).insert({
@@ -339,7 +341,7 @@ export const useRequirements = () => {
     try {
       const { error } = await (supabase.from('stock_requirements') as any)
         .update(patch)
-        .eq('id', req.id);
+        .eq('id', req.id).eq('status', req.status).select('id').single();
       if (error) throw error;
 
       await (supabase.from('stock_requirement_events') as any).insert({
@@ -402,7 +404,7 @@ export const useRequirements = () => {
     if ((role === 'manager' || role === 'user') && p?.shop_id) {
       return shops.filter(s => s.id === p.shop_id);
     }
-    return shops;
+    return [];
   }, [shops, role, isWarehouse, p?.warehouse_all_shops, p?.warehouse_shop_ids, p?.shop_id]);
 
   return {

@@ -119,7 +119,7 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
 
   useEffect(() => {
     if (!effectiveAdminId) return;
-    supabase.from('warehouse_category_routes').select('category,warehouse_id').eq('admin_id', effectiveAdminId).then(({data}) => setWarehouseRoutes(data || []));
+    supabase.from('warehouse_category_routes').select('category,warehouse_id').eq('admin_id', effectiveAdminId).is('deleted_at', null).then(({data}) => setWarehouseRoutes(data || []));
   }, [effectiveAdminId]);
   useEffect(() => {
     const defaults = assignmentDefaults(reqCustomFields, reqCustomOptions, { categoryId: p?.default_category_id, sizeId: p?.default_size_id,

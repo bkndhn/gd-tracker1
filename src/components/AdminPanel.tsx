@@ -3,6 +3,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { Database } from '@/types/database';
 
+import { OperationsAccess } from '@/components/admin/OperationsAccess';
+import { CustomerInbox } from '@/components/chat/CustomerInbox';
 import { UserManagement } from '@/components/admin/UserManagement';
 import { ShopManagement } from '@/components/admin/ShopManagement';
 import { WhatsAppSettings } from '@/components/admin/WhatsAppSettings';
@@ -470,6 +472,7 @@ export const AdminPanel = () => {
 
             {/* 3. User & Staff Management */}
             <UserManagement shops={shops} profiles={profiles} onRefresh={fetchData} />
+            <OperationsAccess />
           </TabsContent>
 
           {/* Tab 2: Forms & Fields */}
@@ -485,6 +488,7 @@ export const AdminPanel = () => {
           <TabsContent value="whatsapp" className="space-y-6 mt-0">
             {/* 0. Team chat with shop staff */}
             <TeamChat />
+            <CustomerInbox />
 
             {/* 1. Cloud API credentials */}
             <WhatsAppSettings />

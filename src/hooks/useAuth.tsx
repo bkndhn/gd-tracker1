@@ -59,17 +59,7 @@ export const useAuth = () => {
 
   const fetchProfile = async (userId: string, retryCount = 0) => {
     try {
-      const cachedProfileStr = localStorage.getItem(PROFILE_CACHE_KEY);
       const now = Date.now();
-
-      if (cachedProfileStr) {
-        const cachedProfile = JSON.parse(cachedProfileStr);
-        if (now - cachedProfile.lastFetched < CACHE_DURATION && cachedProfile.id === userId) {
-          setProfile(cachedProfile.data);
-          setLoading(false);
-          return;
-        }
-      }
 
       const { data, error } = await supabase
         .from('profiles')

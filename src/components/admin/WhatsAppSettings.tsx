@@ -1,101 +1,15 @@
-import { useState, useEffect } from 'react';
+import { useEffect,useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Switch } from '@/components/ui/switch';
-import { Label } from '@/components/ui/label';
-import { toast } from 'sonner';
-import { MessageCircle } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
-
-export const WhatsAppSettings = () => {
-  const { profile } = useAuth();
-  const [enabled, setEnabled] = useState(false);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    fetchSetting();
-  }, []);
-
-  const fetchSetting = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('app_settings')
-        .select('*')
-        .eq('key', 'whatsapp_redirect_enabled')
-        .single();
-
-      if (error && error.code !== 'PGRST116') throw error;
-      
-      if (data) {
-        const value = data.value as { enabled?: boolean };
-        setEnabled(value.enabled ?? false);
-      }
-    } catch (error) {
-      if (import.meta.env.DEV) console.error('Error fetching WhatsApp setting:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleToggle = async (newValue: boolean) => {
-    try {
-      setEnabled(newValue);
-      
-      const { error } = await (supabase
-        .from('app_settings') as any)
-        .upsert({
-          key: 'whatsapp_redirect_enabled',
-          value: { enabled: newValue },
-          admin_id: (profile as any)?.admin_id || profile?.id,
-        }, { onConflict: 'admin_id,key' });
-
-      if (error) throw error;
-      
-      toast.success(`WhatsApp redirect ${newValue ? 'enabled' : 'disabled'}`);
-    } catch (error: any) {
-      setEnabled(!newValue); // Revert on error
-      toast.error(error.message || 'Failed to update setting');
-    }
-  };
-
-  if (loading) {
-    return (
-      <Card>
-        <CardContent className="p-4">
-          <div className="animate-pulse h-16 bg-muted rounded"></div>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <MessageCircle className="h-5 w-5 text-green-600" />
-          WhatsApp Integration
-        </CardTitle>
-        <CardDescription>
-          Redirect staff to their shop's WhatsApp group after submitting a visit report
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <div className="flex items-center justify-between">
-          <div className="space-y-0.5">
-            <Label htmlFor="whatsapp-toggle" className="text-base">
-              Enable WhatsApp Redirect
-            </Label>
-            <p className="text-sm text-muted-foreground">
-              Staff will be redirected to WhatsApp group after submission
-            </p>
-          </div>
-          <Switch
-            id="whatsapp-toggle"
-            checked={enabled}
-            onCheckedChange={handleToggle}
-          />
-        </div>
-      </CardContent>
-    </Card>
-  );
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
+import { Save,MessageCircle,ExternalLink } from 'lucide-react';
+import { toast } from 'sonner';
+export const WhatsAppSettings=()=>{
+ const {profile,adminId}=useAuth();const [numberId,setNumberId]=useState('');const [display,setDisplay]=useState('');const [busy,setBusy]=useState(false);
+ useEffect(()=>{if(!adminId)return;supabase.from('whatsapp_channels').select('phone_number_id,display_phone').eq('admin_id',adminId).is('deleted_at',null).maybeSingle().then(({data,error})=>{if(error)toast.error(error.message);if(data){setNumberId(data.phone_number_id);setDisplay(data.display_phone);}});},[adminId]);
+ const save=async()=>{if(!adminId || profile?.role!=='admin')return;if(!/^[0-9]{5,30}$/.test(numberId) || !/^\+?[1-9][0-9]{9,14}$/.test(display))return toast.error('Enter a numeric Meta phone number ID and an international business phone number');setBusy(true);const {error}=await supabase.from('whatsapp_channels').upsert({admin_id:adminId,phone_number_id:numberId,display_phone:display,deleted_at:null},{onConflict:'admin_id'});if(error)toast.error(error.message);else toast.success('Official number ownership saved — connection is still required');setBusy(false);};
+ return <section className="border-t pt-6 space-y-4 min-w-0"><h3 className="font-semibold flex gap-2 items-center"><MessageCircle className="h-5 w-5 text-primary"/>Official WhatsApp account</h3><Badge variant="secondary">Awaiting WhatsApp Business connection</Badge><div className="grid sm:grid-cols-2 gap-4"><div className="space-y-2"><Label>Meta phone number ID</Label><Input inputMode="numeric" value={numberId} maxLength={30} onChange={e=>setNumberId(e.target.value.replace(/\D/g,''))}/></div><div className="space-y-2"><Label>Business number with country code</Label><Input inputMode="tel" placeholder="+919876543210" value={display} maxLength={16} onChange={e=>setDisplay(e.target.value)}/></div></div><div className="flex flex-col sm:flex-row gap-2"><Button onClick={save} disabled={busy || profile?.role!=='admin'}><Save className="h-4 w-4 mr-2"/>{busy?'Saving…':'Save official number'}</Button><Button asChild variant="outline"><a href="https://business.facebook.com/latest/whatsapp_manager" target="_blank" rel="noopener noreferrer"><ExternalLink className="h-4 w-4 mr-2"/>WhatsApp Manager</a></Button></div><p className="text-sm text-muted-foreground">No access tokens are stored here. Drafts stay in your business inbox; nothing sends from a staff member’s personal number.</p><p className="text-sm text-muted-foreground">Connecting and verifying the official account, approved templates and a supported incoming-message connection are still required before live messaging.</p></section>;
 };

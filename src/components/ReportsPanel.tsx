@@ -1256,10 +1256,10 @@ export const ReportsPanel = ({ defaultTab }: ReportsPanelProps = {}) => {
     <div className="space-y-6 w-full min-w-0">
       <Tabs defaultValue={initialTab} className="w-full space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b">
-          <TabsList className="grid w-full sm:w-auto grid-cols-2 p-1.5 bg-muted/60 border rounded-xl gap-1.5 h-auto">
+          <TabsList className="flex overflow-x-auto w-full sm:w-auto p-1.5 bg-muted/60 border rounded-xl gap-1.5 h-auto">
             <TabsTrigger
               value="visits"
-              className="group flex items-center justify-center gap-2 py-2 px-2.5 sm:px-3 text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 rounded-lg transition-all data-[state=active]:bg-gradient-to-r data-[state=active]:from-indigo-600 data-[state=active]:to-blue-600 data-[state=active]:text-white data-[state=active]:shadow-md data-[state=active]:shadow-indigo-500/20 data-[state=inactive]:text-muted-foreground data-[state=inactive]:hover:text-foreground data-[state=inactive]:hover:bg-background/50"
+              className="group flex-1 min-h-11 flex items-center justify-center gap-2 py-2 px-2.5 sm:px-3 text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 rounded-lg transition-all data-[state=active]:bg-gradient-to-r data-[state=active]:from-indigo-600 data-[state=active]:to-blue-600 data-[state=active]:text-white data-[state=active]:shadow-md data-[state=active]:shadow-indigo-500/20 data-[state=inactive]:text-muted-foreground data-[state=inactive]:hover:text-foreground data-[state=inactive]:hover:bg-background/50"
             >
               <FileText className="h-4 w-4 text-indigo-500 group-data-[state=active]:text-white transition-colors shrink-0" />
               <span className="font-semibold hidden sm:inline whitespace-nowrap">Lost Visit Reports</span>
@@ -1267,7 +1267,7 @@ export const ReportsPanel = ({ defaultTab }: ReportsPanelProps = {}) => {
             </TabsTrigger>
             <TabsTrigger
               value="requirements"
-              className="group flex items-center justify-center gap-2 py-2 px-2.5 sm:px-3 text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 rounded-lg transition-all data-[state=active]:bg-gradient-to-r data-[state=active]:from-emerald-600 data-[state=active]:to-teal-600 data-[state=active]:text-white data-[state=active]:shadow-md data-[state=active]:shadow-emerald-500/20 data-[state=inactive]:text-muted-foreground data-[state=inactive]:hover:text-foreground data-[state=inactive]:hover:bg-background/50"
+              className="group flex-1 min-h-11 flex items-center justify-center gap-2 py-2 px-2.5 sm:px-3 text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 rounded-lg transition-all data-[state=active]:bg-gradient-to-r data-[state=active]:from-emerald-600 data-[state=active]:to-teal-600 data-[state=active]:text-white data-[state=active]:shadow-md data-[state=active]:shadow-emerald-500/20 data-[state=inactive]:text-muted-foreground data-[state=inactive]:hover:text-foreground data-[state=inactive]:hover:bg-background/50"
             >
               <ClipboardList className="h-4 w-4 text-emerald-500 group-data-[state=active]:text-white transition-colors shrink-0" />
               <span className="font-semibold hidden sm:inline whitespace-nowrap">Requirements Report</span>
@@ -1860,7 +1860,7 @@ export const ReportsPanel = ({ defaultTab }: ReportsPanelProps = {}) => {
                   <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <span>Show</span>
                     <Select value={pageSize.toString()} onValueChange={(v) => { setPageSize(Number(v)); setCurrentPage(1); }}>
-                      <SelectTrigger className="w-16 h-8">
+                      <SelectTrigger className="w-20 min-h-11">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -1872,7 +1872,7 @@ export const ReportsPanel = ({ defaultTab }: ReportsPanelProps = {}) => {
                     <span>per page</span>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap justify-center items-center gap-2">
                     <span className="text-sm text-muted-foreground">
                       {(currentPage - 1) * pageSize + 1}-{Math.min(currentPage * pageSize, tableFilteredEntries.length)} of {tableFilteredEntries.length}
                     </span>
@@ -1882,7 +1882,7 @@ export const ReportsPanel = ({ defaultTab }: ReportsPanelProps = {}) => {
                         size="sm"
                         onClick={() => setCurrentPage(1)}
                         disabled={currentPage === 1}
-                        className="h-8 px-2"
+                        className="min-h-11 min-w-11 px-2"
                       >
                         ««
                       </Button>
@@ -1891,7 +1891,7 @@ export const ReportsPanel = ({ defaultTab }: ReportsPanelProps = {}) => {
                         size="sm"
                         onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
                         disabled={currentPage === 1}
-                        className="h-8 px-2"
+                        className="min-h-11 min-w-11 px-2"
                       >
                         «
                       </Button>
@@ -1903,7 +1903,7 @@ export const ReportsPanel = ({ defaultTab }: ReportsPanelProps = {}) => {
                         size="sm"
                         onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
                         disabled={currentPage === totalPages}
-                        className="h-8 px-2"
+                        className="min-h-11 min-w-11 px-2"
                       >
                         »
                       </Button>
@@ -1912,7 +1912,7 @@ export const ReportsPanel = ({ defaultTab }: ReportsPanelProps = {}) => {
                         size="sm"
                         onClick={() => setCurrentPage(totalPages)}
                         disabled={currentPage === totalPages}
-                        className="h-8 px-2"
+                        className="min-h-11 min-w-11 px-2"
                       >
                         »»
                       </Button>

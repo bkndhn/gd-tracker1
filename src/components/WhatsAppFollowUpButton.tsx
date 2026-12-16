@@ -12,12 +12,13 @@ import { Textarea } from '@/components/ui/textarea';
 import { MessageCircle, Send, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
-  buildFollowUpLinkFromText, buildFollowUpMessageWithTemplates, isValidPhone, matchTemplateKey,
+  buildFollowUpMessageWithTemplates, isValidPhone, matchTemplateKey,
   normalizePhone, TEMPLATE_LABELS, TEMPLATE_LOCALE_LABELS,
   type FollowUpContext, type TemplateKey, type TemplateLocale,
 } from '@/lib/whatsappFollowUp';
 import { useFollowUpTemplates } from '@/hooks/useFollowUpTemplates';
-import { useLogFollowUp, OUTCOME_LABELS, type FollowUpOutcome } from '@/hooks/useFollowUps';
+import { saveCustomerDraft } from '@/lib/customerDrafts';
+import { OUTCOME_LABELS, type FollowUpOutcome } from '@/hooks/useFollowUps';
 import { supabase } from '@/integrations/supabase/client';
 
 interface Props {
@@ -33,7 +34,7 @@ interface Props {
 export const WhatsAppFollowUpButton = ({ context, compact = true, anomalyNote, entryId, shopId }: Props) => {
   const [open, setOpen] = useState(false);
   const { settings } = useFollowUpTemplates();
-  const logFollowUp = useLogFollowUp();
+  const [draftBusy, setDraftBusy] = useState(false);
   const [templateKey, setTemplateKey] = useState<TemplateKey>(() => matchTemplateKey(context));
   const [locale, setLocale] = useState<TemplateLocale>(settings.locale);
   const [step, setStep] = useState<'compose' | 'outcome'>('compose');
@@ -59,19 +60,15 @@ export const WhatsAppFollowUpButton = ({ context, compact = true, anomalyNote, e
   if (!isValidPhone(context.phone)) return null;
 
   const send = async () => {
-    window.open(buildFollowUpLinkFromText(context.phone, text), '_blank', 'noopener,noreferrer');
-    const id = await logFollowUp({
-      entryId,
-      shopId,
-      shopName: context.shopName,
-      phone: normalizePhone(context.phone),
-      reasonLabel: context.reason,
-      templateKey,
-      message: text,
-      reminderDays: settings.reminderDays,
-    });
-    setLogId(id);
-    setStep('outcome');
+    if (!shopId) return toast.error('A shop assignment is required');
+    if (draftBusy) return;
+    setDraftBusy(true);
+    try {
+      await saveCustomerDraft({shopId,phone:`91${normalizePhone(context.phone)}`,body:text});
+      toast.success('Business draft saved — WhatsApp has not sent it');
+      close();
+    } catch(e) { toast.error(e instanceof Error ? e.message : 'Could not save draft'); }
+    finally { setDraftBusy(false); }
   };
 
   const saveOutcome = async () => {
@@ -103,7 +100,7 @@ export const WhatsAppFollowUpButton = ({ context, compact = true, anomalyNote, e
         type="button"
         variant="ghost"
         size={compact ? 'icon' : 'sm'}
-        className="text-green-600 hover:text-green-700 hover:bg-green-500/10"
+        className="min-h-11 min-w-11 text-primary hover:bg-primary/10"
         title={`Follow up on WhatsApp (${normalizePhone(context.phone)})`}
         onClick={() => { setTemplateKey(matchTemplateKey(context)); setOpen(true); }}
       >
@@ -120,7 +117,7 @@ export const WhatsAppFollowUpButton = ({ context, compact = true, anomalyNote, e
             </DialogTitle>
             <DialogDescription>
               {step === 'compose'
-                ? `Sending to +91 ${normalizePhone(context.phone)} — edit the suggested reply before opening WhatsApp.`
+                ? `Sending to +91 ${normalizePhone(context.phone)} — edit the suggested reply for your official business inbox. WhatsApp is not connected; this saves a draft only.`
                 : 'Record the outcome so recovered revenue and reminders stay accurate.'}
             </DialogDescription>
           </DialogHeader>
@@ -154,14 +151,15 @@ export const WhatsAppFollowUpButton = ({ context, compact = true, anomalyNote, e
 
               <Textarea
                 value={text}
+                maxLength={4096}
                 onChange={(e) => setText(e.target.value)}
                 className="min-h-[200px] text-sm"
               />
 
               <DialogFooter className="gap-2 sm:gap-2">
                 <Button variant="outline" onClick={() => setText(suggested)}>Reset</Button>
-                <Button onClick={send} className="bg-green-600 hover:bg-green-700 text-white">
-                  <Send className="h-4 w-4 mr-2" /> Open WhatsApp
+                <Button onClick={send} disabled={draftBusy || !text.trim()}>
+                  <Send className="h-4 w-4 mr-2" /> {draftBusy ? 'Saving…' : 'Save business draft'}
                 </Button>
               </DialogFooter>
             </>

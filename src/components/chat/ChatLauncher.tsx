@@ -2,10 +2,14 @@ import { useState } from 'react';
 import { MessageCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { CustomerInbox } from './CustomerInbox';
+import { useAuth } from '@/hooks/useAuth';
 import { TeamChat } from './TeamChat';
 
 /** Floating chat button so shop staff, warehouse and admins can open team chat from any page. */
 export function ChatLauncher() {
+  const { profile } = useAuth();
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -16,7 +20,7 @@ export function ChatLauncher() {
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="right" className="w-full sm:max-w-xl p-2 pt-10">
           <SheetHeader className="sr-only"><SheetTitle>Team chat</SheetTitle></SheetHeader>
-          {open && <TeamChat compact />}
+          {open && <Tabs defaultValue="team" className="h-full overflow-y-auto pb-6"><TabsList className="w-full h-auto mb-4"><TabsTrigger value="team" className="flex-1 min-h-11">Team chat</TabsTrigger>{profile?.role !== 'warehouse' && <TabsTrigger value="customers" className="flex-1 min-h-11">Customers</TabsTrigger>}</TabsList><TabsContent value="team"><TeamChat compact /></TabsContent><TabsContent value="customers"><CustomerInbox /></TabsContent></Tabs>}
         </SheetContent>
       </Sheet>
     </>

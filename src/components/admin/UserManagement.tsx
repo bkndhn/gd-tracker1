@@ -58,7 +58,7 @@ export const UserManagement = ({ shops: propShops, profiles: propProfiles, onRef
     password: '',
     role: 'user',
     shop_id: 'none',
-    warehouse_all_shops: true,
+    warehouse_all_shops: false,
     warehouse_shop_ids: [] as string[],
   });
 
@@ -172,7 +172,7 @@ export const UserManagement = ({ shops: propShops, profiles: propProfiles, onRef
 
       toast.success(`Sub-user "${newUser.name}" created successfully`);
       setIsCreateOpen(false);
-      setNewUser({ name: '', email: '', password: '', role: 'user', shop_id: 'none', warehouse_all_shops: true, warehouse_shop_ids: [] });
+      setNewUser({ name: '', email: '', password: '', role: 'user', shop_id: 'none', warehouse_all_shops: false, warehouse_shop_ids: [] });
       if (propOnRefresh) propOnRefresh();
       else fetchData();
     } catch (error: any) {

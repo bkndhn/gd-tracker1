@@ -436,6 +436,8 @@ export type Database = {
       customer_conversations: {
         Row: {
           admin_id: string
+          consent_recorded_at: string | null
+          consent_recorded_by: string | null
           created_at: string
           customer_name: string | null
           deleted_at: string | null
@@ -450,6 +452,8 @@ export type Database = {
         ComputedFields: never
         Insert: {
           admin_id: string
+          consent_recorded_at?: string | null
+          consent_recorded_by?: string | null
           created_at?: string
           customer_name?: string | null
           deleted_at?: string | null
@@ -463,6 +467,8 @@ export type Database = {
         }
         Update: {
           admin_id?: string
+          consent_recorded_at?: string | null
+          consent_recorded_by?: string | null
           created_at?: string
           customer_name?: string | null
           deleted_at?: string | null
@@ -1810,6 +1816,7 @@ export type Database = {
           admin_id: string
           category: string
           created_at: string
+          deleted_at: string | null
           id: string
           updated_at: string
           warehouse_id: string
@@ -1819,6 +1826,7 @@ export type Database = {
           admin_id: string
           category: string
           created_at?: string
+          deleted_at?: string | null
           id?: string
           updated_at?: string
           warehouse_id: string
@@ -1827,6 +1835,7 @@ export type Database = {
           admin_id?: string
           category?: string
           created_at?: string
+          deleted_at?: string | null
           id?: string
           updated_at?: string
           warehouse_id?: string
@@ -1880,6 +1889,42 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      whatsapp_channels: {
+        Row: {
+          admin_id: string
+          created_at: string
+          deleted_at: string | null
+          display_phone: string
+          phone_number_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          admin_id: string
+          created_at?: string
+          deleted_at?: string | null
+          display_phone: string
+          phone_number_id: string
+          updated_at?: string
+        }
+        Update: {
+          admin_id?: string
+          created_at?: string
+          deleted_at?: string | null
+          display_phone?: string
+          phone_number_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_channels_admin_id_fkey"
+            columns: ["admin_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {
