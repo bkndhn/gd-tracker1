@@ -1,6 +1,7 @@
 // deno-lint-ignore-file no-explicit-any
 // WhatsApp Cloud API intake: turns staff messages into lost-visit entries.
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
+import { permitsIntakeShop, normalizeInternationalPhone } from '../_shared/operationalAuthorization.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
@@ -77,6 +78,7 @@ async function reasonField(supa: any, adminId: string) {
     .eq('admin_id', adminId)
     .is('deleted_at', null)
     .eq('is_visible', true)
+    .or('scope.eq.visit,scope.is.null')
     .in('field_type', ['dropdown', 'radio'])
     .order('display_order');
   const fields = data || [];
@@ -97,6 +99,10 @@ function looksLikeImage(b: Uint8Array): boolean {
 
 async function createEntry(supa: any, session: any, contact: any) {
   const draft = session.draft || {};
+  const { data: staff } = await supa.from('profiles').select('id,admin_id,role,status,deleted_at,shop_id').eq('id',contact.profile_id).maybeSingle();
+  const { data: tenant } = await supa.from('profiles').select('status,deleted_at').eq('id',contact.admin_id).maybeSingle();
+  const { data: shop } = await supa.from('shops').select('id').eq('id',draft.shop_id).eq('admin_id',contact.admin_id).is('deleted_at',null).maybeSingle();
+  if (!shop || !tenant || tenant.status !== 'active' || tenant.deleted_at || !permitsIntakeShop(staff,contact.admin_id,draft.shop_id)) throw new Error('Visit shop permission denied');
   const entryPayload = {
     shop_id: draft.shop_id ?? null,
     employee_id: contact.profile_id ?? null,
@@ -166,52 +172,23 @@ export type HandleResult = {
   error?: string;
 };
 
-/**
- * Customer replies: match the sender against their follow-ups (by the last 10 digits,
- * so country-code differences never break matching). Picks the newest *pending*
- * follow-up; when none is pending it still attaches the reply to the newest
- * follow-up from the last 30 days so the timeline stays correct with many visits.
- */
-async function handleCustomerReply(supa: any, from: string, text: string): Promise<HandleResult | null> {
-  const last10 = from.replace(/\D/g, '').slice(-10);
-  if (last10.length < 10) return null;
-
-  const since = new Date(Date.now() - 30 * 24 * 3600_000).toISOString();
-  const { data: rows } = await supa
-    .from('follow_ups')
-    .select('id, admin_id, entry_id, shop_id, outcome, sent_at')
-    .like('phone', `%${last10}`)
-    .gte('sent_at', since)
-    .order('sent_at', { ascending: false })
-    .limit(20);
-
-  const candidates = rows || [];
-  if (candidates.length === 0) return null;
-
-  const fu = candidates.find((r: any) => r.outcome === 'pending') || candidates[0];
-  const note = text ? `Customer replied: ${text.slice(0, 500)}` : 'Customer replied (media message)';
-
-  if (fu.outcome === 'pending') {
-    await supa
-      .from('follow_ups')
-      .update({
-        outcome: 'replied',
-        outcome_at: new Date().toISOString(),
-        outcome_note: note,
-        next_reminder_at: null,
-        read_at: new Date().toISOString(),
-        delivery_status: 'read',
-      })
-      .eq('id', fu.id)
-      .eq('outcome', 'pending'); // idempotent: a concurrent duplicate cannot re-mark it
-  } else {
-    await supa.from('follow_ups').update({ outcome_note: note }).eq('id', fu.id);
-  }
-
-  return { status: 'processed', adminId: fu.admin_id, followUpId: fu.id, entryId: fu.entry_id };
+/** Resolve customer replies only within the trusted receiving number's business. */
+async function handleCustomerReply(supa: any, from: string, text: string, adminId: string, replyTo?: string): Promise<HandleResult | null> {
+  const phone = normalizeInternationalPhone(from);
+  if (!phone) return null;
+  let threadsQuery=supa.from('customer_conversations').select('*').eq('admin_id',adminId).eq('phone',phone).is('deleted_at',null);
+  let threads=(await threadsQuery).data || [];
+  if(replyTo){const {data: sent}=await supa.from('customer_messages').select('conversation_id').eq('admin_id',adminId).eq('provider_message_id',replyTo).maybeSingle(); if(sent)threads=threads.filter((t:any)=>t.id===sent.conversation_id);}
+  if(threads.length===1){const t=threads[0];await supa.from('customer_messages').insert({conversation_id:t.id,admin_id:adminId,shop_id:t.shop_id,direction:'inbound',body:text || '[Media message]',delivery_status:'received',provider_message_id:undefined});await supa.from('customer_conversations').update({last_customer_message_at:new Date().toISOString(),...(/^(stop|unsubscribe)$/i.test(text)?{opted_out_at:new Date().toISOString(),opted_in:false}:{})}).eq('id',t.id).eq('admin_id',adminId);return {status:'processed',adminId};}
+  let query=supa.from('follow_ups').select('id,admin_id,entry_id,shop_id,outcome').eq('admin_id',adminId).in('phone',[phone,phone.startsWith('91')?phone.slice(2):phone]).gte('sent_at',new Date(Date.now()-30*86400000).toISOString());
+  if(replyTo)query=query.eq('wa_message_id',replyTo);
+  const {data:rows}=await query.limit(2); if(!rows?.length)return null;
+  if(rows.length!==1)return {status:'unmatched',adminId,error:'Ambiguous customer reply; no shop was selected'};
+  const fu=rows[0];await supa.from('follow_ups').update({outcome:'replied',outcome_at:new Date().toISOString(),outcome_note:`Customer replied: ${text.slice(0,500)}`,next_reminder_at:null}).eq('id',fu.id).eq('admin_id',adminId).eq('outcome','pending');
+  return {status:'processed',adminId,followUpId:fu.id,entryId:fu.entry_id};
 }
 
-async function handleMessage(supa: any, msg: any, contactName?: string): Promise<HandleResult> {
+async function handleMessage(supa: any, msg: any, contactName: string | undefined, adminId: string): Promise<HandleResult> {
   const from: string = msg.from;
   const text: string = msg.text?.body?.trim() || msg.button?.text?.trim() || '';
 
@@ -219,15 +196,18 @@ async function handleMessage(supa: any, msg: any, contactName?: string): Promise
     .from('wa_contacts')
     .select('*')
     .eq('phone', from)
+    .eq('admin_id',adminId)
     .maybeSingle();
 
   if (!contact) {
-    const reply = await handleCustomerReply(supa, from, text);
+    const reply = await handleCustomerReply(supa, from, text, adminId, msg.context?.id);
     if (reply) return reply;
     console.log('unregistered whatsapp sender', `***${String(from).slice(-4)}`);
     await sendText(from, 'This number is not registered for visit logging. Ask your admin to add it in Admin → WhatsApp intake.');
     return { status: 'unmatched', error: 'Sender is not a registered staff number and matches no recent follow-up' };
   }
+  const {data:staff}=await supa.from('profiles').select('id,admin_id,role,status,deleted_at,shop_id').eq('id',contact.profile_id).maybeSingle();
+  if (!staff || staff.status!=='active' || staff.deleted_at || !['admin','manager','user'].includes(staff.role) || (staff.role==='admin'?staff.id!==adminId:staff.admin_id!==adminId)) return {status:'unmatched',adminId,error:'Staff assignment is inactive or outside the business'};
   if (!contact.is_approved) {
     await sendText(from, 'Your number is pending approval. Ask your admin to approve it in Admin → WhatsApp intake.');
     return { status: 'unmatched', adminId: contact.admin_id, error: 'Number pending approval' };
@@ -235,14 +215,14 @@ async function handleMessage(supa: any, msg: any, contactName?: string): Promise
   await supa.from('wa_contacts').update({ last_message_at: new Date().toISOString() }).eq('id', contact.id);
 
   if (/^(cancel|stop|reset)$/i.test(text)) {
-    await supa.from('wa_sessions').delete().eq('phone', from);
+    await supa.from('wa_sessions').delete().eq('phone', from).eq('admin_id',contact.admin_id);
     await sendText(from, 'Cancelled. Send a new message to log another visit.');
     return { status: 'ignored', adminId: contact.admin_id };
   }
 
-  const { data: existing } = await supa.from('wa_sessions').select('*').eq('phone', from).maybeSingle();
+  const { data: existing } = await supa.from('wa_sessions').select('*').eq('phone', from).eq('admin_id',adminId).maybeSingle();
   const fresh = existing && new Date(existing.expires_at).getTime() > Date.now() ? existing : null;
-  if (existing && !fresh) await supa.from('wa_sessions').delete().eq('phone', from);
+  if (existing && !fresh) await supa.from('wa_sessions').delete().eq('phone', from).eq('admin_id',contact.admin_id);
 
   // --- Step: awaiting shop choice ---
   if (fresh?.step === 'shop') {
@@ -253,6 +233,7 @@ async function handleMessage(supa: any, msg: any, contactName?: string): Promise
       return { status: 'ignored', adminId: contact.admin_id };
     }
     const shop = options[pick - 1];
+    if (!permitsIntakeShop(staff,adminId,shop.id)) return {status:'error',adminId,error:'Shop assignment changed'};
     const draft = { ...(fresh.draft || {}), shop_id: shop.id, shop_name: shop.label };
     return await askReason(supa, from, contact, draft);
   }
@@ -269,7 +250,7 @@ async function handleMessage(supa: any, msg: any, contactName?: string): Promise
     const draft = { ...(fresh.draft || {}), reason_option_id: opt.id, reason_label: opt.label };
     try {
       const entryId = await createEntry(supa, { draft }, contact);
-      await supa.from('wa_sessions').delete().eq('phone', from);
+      await supa.from('wa_sessions').delete().eq('phone', from).eq('admin_id',contact.admin_id);
       await sendText(
         from,
         `Logged ✅\nShop: ${draft.shop_name || '-'}\nReason: ${opt.label}\nNote: ${draft.notes || '(voice/photo only)'}`,
@@ -299,7 +280,7 @@ async function handleMessage(supa: any, msg: any, contactName?: string): Promise
     .eq('admin_id', contact.admin_id)
     .is('deleted_at', null)
     .order('name');
-  const shopList = (shops || []).map((s: any) => ({ id: s.id, label: s.name }));
+  const shopList = (shops || []).filter((s:any)=>permitsIntakeShop(staff,adminId,s.id)).map((s: any) => ({ id: s.id, label: s.name }));
 
   if (shopList.length === 0) {
     await sendText(from, 'No shops are set up yet. Ask your admin to add a shop first.');
@@ -325,7 +306,7 @@ async function askReason(supa: any, from: string, contact: any, draft: Record<st
   if (!field) {
     try {
       const entryId = await createEntry(supa, { draft }, contact);
-      await supa.from('wa_sessions').delete().eq('phone', from);
+      await supa.from('wa_sessions').delete().eq('phone', from).eq('admin_id',contact.admin_id);
       await sendText(from, `Logged ✅\nShop: ${draft.shop_name || '-'}`);
       return { status: 'processed', adminId: contact.admin_id, entryId };
     } catch (e: any) {
@@ -345,7 +326,7 @@ async function askReason(supa: any, from: string, contact: any, draft: Record<st
   if (list.length === 0) {
     try {
       const entryId = await createEntry(supa, { draft }, contact);
-      await supa.from('wa_sessions').delete().eq('phone', from);
+      await supa.from('wa_sessions').delete().eq('phone', from).eq('admin_id',contact.admin_id);
       await sendText(from, `Logged ✅\nShop: ${draft.shop_name || '-'}`);
       return { status: 'processed', adminId: contact.admin_id, entryId };
     } catch (e: any) {
@@ -477,6 +458,11 @@ Deno.serve(async (req) => {
       for (const change of entry.changes || []) {
         const value = change.value || {};
         const profileName = value.contacts?.[0]?.profile?.name;
+        const receivingNumberId=String(value.metadata?.phone_number_id || '');
+        const {data:channel}=await supa.from('whatsapp_channels').select('admin_id').eq('phone_number_id',receivingNumberId).is('deleted_at',null).maybeSingle();
+        if(!channel) continue;
+        const {data:tenant}=await supa.from('profiles').select('status,deleted_at').eq('id',channel.admin_id).maybeSingle();
+        if(!tenant || tenant.status!=='active' || tenant.deleted_at)continue;
 
         // Inbound messages — one event row per WhatsApp message id (idempotent)
         for (const msg of value.messages || []) {
@@ -487,7 +473,7 @@ Deno.serve(async (req) => {
             continue;
           }
           try {
-            const res = await handleMessage(supa, msg, profileName);
+            const res = await handleMessage(supa, msg, profileName, channel.admin_id);
             await finishEvent(supa, eventId, res);
           } catch (e: any) {
             await finishEvent(supa, eventId, { status: 'error', error: e?.message || String(e) });

@@ -1,0 +1,11 @@
+import { it,expect } from 'vitest';
+import { permitsIntakeShop,normalizeInternationalPhone } from '../../../supabase/functions/_shared/operationalAuthorization';
+const staff={id:'staff',admin_id:'admin-a',role:'user',status:'active',deleted_at:null,shop_id:'shop-a'};
+it('blocks another business from using a linked intake staff account',()=>expect(permitsIntakeShop(staff,'admin-b','shop-a')).toBe(false));
+it('locks intake staff to their assigned shop',()=>expect(permitsIntakeShop(staff,'admin-a','shop-b')).toBe(false));
+it('allows staff intake in their assigned shop',()=>expect(permitsIntakeShop(staff,'admin-a','shop-a')).toBe(true));
+it('blocks paused intake staff',()=>expect(permitsIntakeShop({...staff,status:'paused'},'admin-a','shop-a')).toBe(false));
+it('blocks removed intake staff',()=>expect(permitsIntakeShop({...staff,deleted_at:'2026-12-06'},'admin-a','shop-a')).toBe(false));
+it('blocks warehouse from logging customer visits',()=>expect(permitsIntakeShop({...staff,role:'warehouse'},'admin-a','shop-a')).toBe(false));
+it('keeps full international phone identities rather than matching suffixes',()=>expect(normalizeInternationalPhone('+44 7987 654321')).toBe('447987654321'));
+it('normalizes a national Indian phone without losing the country code',()=>expect(normalizeInternationalPhone('9876543210')).toBe('919876543210'));

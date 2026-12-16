@@ -1,9 +1,7 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
-}
+import { createClient } from 'npm:@supabase/supabase-js@2'
+import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
+import { z } from 'npm:zod@3'
+const userSchema=z.object({name:z.string().trim().min(1).max(200),email:z.string().email().max(255),password:z.string().min(8).max(128),role:z.enum(['user','manager','warehouse']).default('user'),shop_id:z.string().uuid().nullable().optional(),warehouse_all_shops:z.boolean().default(false),warehouse_shop_ids:z.array(z.string().uuid()).max(500).default([])})
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -58,14 +56,16 @@ Deno.serve(async (req) => {
       })
     }
 
-    if ((callerProfile as any).status !== 'active') {
+    if ((callerProfile as any).status !== 'active' || callerProfile.deleted_at) {
       return new Response(JSON.stringify({ error: 'Your account is paused' }), {
         status: 403,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       })
     }
 
-    const body = await req.json()
+    const parsed=userSchema.safeParse(await req.json())
+    if(!parsed.success)return new Response(JSON.stringify({error:'Invalid staff details',details:parsed.error.flatten()}),{status:400,headers:{...corsHeaders,'Content-Type':'application/json'}})
+    const body = parsed.data
     const { name, email, password, role, shop_id, warehouse_all_shops, warehouse_shop_ids } = body
 
     if (!name || !email || !password) {
@@ -128,7 +128,7 @@ Deno.serve(async (req) => {
         }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
       }
 
-      whAll = warehouse_all_shops !== false
+      whAll = warehouse_all_shops === true
       if (!whAll) {
         const requested: string[] = Array.isArray(warehouse_shop_ids) ? warehouse_shop_ids : []
         const { data: validShops } = await supabaseAdmin
@@ -146,6 +146,7 @@ Deno.serve(async (req) => {
       }
     }
 
+    if (role !== 'warehouse' && !shop_id) return new Response(JSON.stringify({error:'Shop assignment is required'}),{status:400,headers:{...corsHeaders,'Content-Type':'application/json'}})
     if (role !== 'warehouse' && shop_id) {
       const { data: ownShop } = await supabaseAdmin
         .from('shops')
