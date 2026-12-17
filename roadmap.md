@@ -6,3 +6,12 @@
 - [x] Permission tests pass; signed-out phone layout checked.
 - [ ] Signed-in role and phone checks — waits on the owner (no sign-in available from the builder).
 - [ ] Live WhatsApp sending and replies — waits on the official WhatsApp Business account being connected and templates approved.
+
+# Stock flow and replies
+- [ ] Install banner at the top: hides on scroll, hidden when installed, returns after uninstall.
+- [ ] Warehouse marks requested stock available / not available with a note.
+- [ ] Requester adds a note with time after receiving stock.
+- [ ] Purchase help report (requested but not available) with AI summary.
+- [ ] Full who-did-what trail in the requirements report.
+- [ ] Stronger warehouse stock page.
+- [ ] Admin private reply to the person who logged a visit.
