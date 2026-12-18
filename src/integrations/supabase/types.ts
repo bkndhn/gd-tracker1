@@ -1437,6 +1437,11 @@ export type Database = {
       stock_requirements: {
         Row: {
           admin_id: string
+          availability_at: string | null
+          availability_by: string | null
+          availability_by_name: string | null
+          availability_note: string | null
+          availability_status: string | null
           category: string | null
           created_at: string
           id: string
@@ -1451,6 +1456,11 @@ export type Database = {
           packed_note: string | null
           packed_qty: number | null
           quantity: number
+          receipt_condition: string | null
+          receipt_note: string | null
+          receipt_note_at: string | null
+          receipt_note_by: string | null
+          receipt_note_by_name: string | null
           received_at: string | null
           received_by: string | null
           received_by_name: string | null
@@ -1470,6 +1480,11 @@ export type Database = {
         ComputedFields: never
         Insert: {
           admin_id: string
+          availability_at?: string | null
+          availability_by?: string | null
+          availability_by_name?: string | null
+          availability_note?: string | null
+          availability_status?: string | null
           category?: string | null
           created_at?: string
           id?: string
@@ -1484,6 +1499,11 @@ export type Database = {
           packed_note?: string | null
           packed_qty?: number | null
           quantity?: number
+          receipt_condition?: string | null
+          receipt_note?: string | null
+          receipt_note_at?: string | null
+          receipt_note_by?: string | null
+          receipt_note_by_name?: string | null
           received_at?: string | null
           received_by?: string | null
           received_by_name?: string | null
@@ -1502,6 +1522,11 @@ export type Database = {
         }
         Update: {
           admin_id?: string
+          availability_at?: string | null
+          availability_by?: string | null
+          availability_by_name?: string | null
+          availability_note?: string | null
+          availability_status?: string | null
           category?: string | null
           created_at?: string
           id?: string
@@ -1516,6 +1541,11 @@ export type Database = {
           packed_note?: string | null
           packed_qty?: number | null
           quantity?: number
+          receipt_condition?: string | null
+          receipt_note?: string | null
+          receipt_note_at?: string | null
+          receipt_note_by?: string | null
+          receipt_note_by_name?: string | null
           received_at?: string | null
           received_by?: string | null
           received_by_name?: string | null
@@ -1655,6 +1685,54 @@ export type Database = {
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      visit_replies: {
+        Row: {
+          admin_id: string
+          created_at: string
+          entry_id: string
+          id: string
+          message: string
+          recipient_id: string
+          sender_id: string
+          sender_name: string | null
+          sender_role: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          admin_id: string
+          created_at?: string
+          entry_id: string
+          id?: string
+          message: string
+          recipient_id: string
+          sender_id: string
+          sender_name?: string | null
+          sender_role?: string | null
+          updated_at?: string
+        }
+        Update: {
+          admin_id?: string
+          created_at?: string
+          entry_id?: string
+          id?: string
+          message?: string
+          recipient_id?: string
+          sender_id?: string
+          sender_name?: string | null
+          sender_role?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "visit_replies_entry_id_fkey"
+            columns: ["entry_id"]
+            isOneToOne: false
+            referencedRelation: "goods_damaged_entries"
             referencedColumns: ["id"]
           },
         ]
