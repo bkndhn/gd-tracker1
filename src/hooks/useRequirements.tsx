@@ -6,6 +6,9 @@ import { toast } from 'sonner';
 
 export type RequirementStatus = 'requested' | 'packed' | 'moved' | 'received' | 'rejected';
 
+export type AvailabilityStatus = 'available' | 'partial' | 'unavailable';
+export type ReceiptCondition = 'good' | 'partial' | 'mismatch' | 'damaged';
+
 export interface StockRequirement {
   id: string;
   admin_id: string;
@@ -35,6 +38,14 @@ export interface StockRequirement {
   rejected_by_name: string | null;
   rejected_at: string | null;
   reject_reason: string | null;
+  availability_status?: AvailabilityStatus | null;
+  availability_note?: string | null;
+  availability_by_name?: string | null;
+  availability_at?: string | null;
+  receipt_condition?: ReceiptCondition | null;
+  receipt_note?: string | null;
+  receipt_note_by_name?: string | null;
+  receipt_note_at?: string | null;
   created_at: string;
   updated_at: string;
   custom_values?: Record<string, string>;
@@ -394,6 +405,30 @@ export const useRequirements = () => {
     }
   }, [user?.id, p?.name, p?.email, requirements, fetchAll]);
 
+  /** Save a warehouse availability update or a requester's after-receipt update. The server stamps who and when. */
+  const saveFeedback = useCallback(async (
+    req: StockRequirement,
+    patch: { availability_status: AvailabilityStatus; availability_note: string | null } | { receipt_condition: ReceiptCondition; receipt_note: string | null },
+    trailNote: string,
+  ) => {
+    if (!user?.id) return false;
+    try {
+      const { error } = await (supabase.from('stock_requirements') as any)
+        .update(patch).eq('id', req.id).select('id').single();
+      if (error) throw error;
+      await (supabase.from('stock_requirement_events') as any).insert({
+        admin_id: req.admin_id, requirement_id: req.id, from_status: req.status, to_status: req.status,
+        actor_id: user.id, actor_name: p?.name || p?.email || null, note: trailNote.slice(0, 600),
+      });
+      toast.success('Update saved');
+      await fetchAll();
+      return true;
+    } catch (e: any) {
+      toast.error(e.message || 'Could not save this update');
+      return false;
+    }
+  }, [user?.id, p?.name, p?.email, fetchAll]);
+
   const visibleShops = useMemo(() => {
     if (role === 'super_admin' || role === 'admin') return shops;
     if (isWarehouse) {
@@ -409,7 +444,7 @@ export const useRequirements = () => {
 
   return {
     requirements, shops, visibleShops, loading, saving,
-    createRequirement, updateStatus, undoStatus, refresh: fetchAll,
+    createRequirement, updateStatus, undoStatus, saveFeedback, refresh: fetchAll,
     tenantId, canFulfil, isWarehouse,
   };
 };

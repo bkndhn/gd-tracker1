@@ -158,7 +158,7 @@ Deno.serve(async (req) => {
     // ---- Body ----
     const { mode, context, data, question } = await req.json();
     if (!['summary', 'ask'].includes(mode)) return jsonRes({ error: 'Invalid mode' }, 400);
-    if (!['dashboard', 'reports'].includes(context)) return jsonRes({ error: 'Invalid context' }, 400);
+    if (!['dashboard', 'reports', 'purchase'].includes(context)) return jsonRes({ error: 'Invalid context' }, 400);
     if (mode === 'ask' && (!question || typeof question !== 'string' || question.length > 500)) {
       return jsonRes({ error: 'Invalid question (max 500 chars)' }, 400);
     }
@@ -172,7 +172,20 @@ Deno.serve(async (req) => {
 You interpret aggregated GD data (by shop, category, size, customer type, notes, dates) and give concise, actionable insights.
 Speak plainly. Use bullet points. Highlight anomalies, trends, top loss drivers, and recommend concrete actions to recover lost sales.`;
 
-    const userPrompt = mode === 'summary'
+    const purchasePrompt = `This is a list of stock that shops requested but the warehouse could not supply (rejected, not available, or packed short). Each item has category, size, number of requests, quantity asked, quantity not supplied, a suggested order quantity, the shops that asked, and warehouse notes.
+Write short buying advice for the owner:
+1. What to buy first and how many pieces, with the reason (cite the numbers)
+2. Items asked for by several shops or marked urgent
+3. Anything the warehouse notes suggest (supplier delay, discontinued, quality)
+4. One or two things to check before ordering
+Use only the numbers given. Do not invent prices, suppliers or stock levels. Plain text, short bullet points.
+
+Data:
+${dataStr}`;
+
+    const userPrompt = context === 'purchase' && mode === 'summary'
+      ? purchasePrompt
+      : mode === 'summary'
       ? `Analyze this ${context} data and produce:
 1. Key stats (totals, top shop, top category, top size, top customer type)
 2. Notable patterns (what's rising/falling, what's unusual)
