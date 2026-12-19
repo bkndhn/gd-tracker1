@@ -95,7 +95,7 @@ export const CustomerDataPrivacy = () => {
 
   const handleTestLock = () => {
     setScreenLocked(true);
-    // Reload window state to invoke ScreenLockOverlay
+    // Reload so the lock takes effect (signs this device out)
     window.location.reload();
   };
 

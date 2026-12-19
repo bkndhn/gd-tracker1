@@ -19,7 +19,6 @@ interface Payload {
   /** Extra recipients — the caller's own address is always included */
   recipients?: string[];
   format?: 'xlsx' | 'csv';
-  subject?: string;
 }
 
 function esc(v: unknown): string {
@@ -244,7 +243,8 @@ Deno.serve(async (req) => {
       body: JSON.stringify({
         from: 'GD Tracker <onboarding@resend.dev>',
         to: recipients,
-        subject: body.subject?.slice(0, 150) || `GD Report — ${rows.length} entries (${range})`,
+        // Subject is always built here; callers cannot choose it
+        subject: `GD Report — ${rows.length} entries (${range})`,
         html,
         attachments: [{ filename: fileName, content: base64FromBytes(fileBytes) }],
       }),

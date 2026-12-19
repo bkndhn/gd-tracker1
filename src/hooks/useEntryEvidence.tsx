@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
+import { privateFileUrl } from '@/utils/privateFiles';
 
 export const EVIDENCE_BUCKET = 'lsi-evidence';
 export const MAX_EVIDENCE_BYTES = 10 * 1024 * 1024;
@@ -41,8 +42,9 @@ export const useEntryEvidence = (entryId: string | null) => {
       const paths = rows.map(r => r.storage_path);
       let signed: Record<string, string> = {};
       if (paths.length) {
-        const { data: urls } = await supabase.storage.from(EVIDENCE_BUCKET).createSignedUrls(paths, 3600);
-        (urls || []).forEach((u, i) => { if (u.signedUrl) signed[paths[i]] = u.signedUrl; });
+        await Promise.all(paths.map(async (path) => {
+          signed[path] = await privateFileUrl(EVIDENCE_BUCKET, path).catch(() => '');
+        }));
       }
       setItems(rows.map(r => ({ ...r, url: signed[r.storage_path] || '' })));
     } catch (e) {

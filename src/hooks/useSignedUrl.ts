@@ -1,13 +1,13 @@
 import { useState, useEffect } from 'react';
 import { parseStorageUrl } from '@/utils/storageUtils';
-import { supabase } from '@/integrations/supabase/client';
+import { privateFileUrl } from '@/utils/privateFiles';
 
 /**
- * Hook to resolve a storage URL to a signed URL.
- * For non-Supabase URLs, returns the original URL.
+ * Hook to load a private storage file for display in this tab only.
+ * No shareable link is created. For non-storage URLs, returns the original URL.
  */
 export function useSignedUrl(url: string | null | undefined): string {
-  const [signedUrl, setSignedUrl] = useState<string>(url || '');
+  const [signedUrl, setSignedUrl] = useState<string>(() => (url && !parseStorageUrl(url) ? url : ''));
 
   useEffect(() => {
     if (!url) { setSignedUrl(''); return; }
@@ -16,14 +16,10 @@ export function useSignedUrl(url: string | null | undefined): string {
     if (!parsed) { setSignedUrl(url); return; }
 
     let cancelled = false;
-    supabase.storage
-      .from(parsed.bucket)
-      .createSignedUrl(parsed.path, 60)
-      .then(({ data, error }) => {
-        if (!cancelled) {
-          setSignedUrl(data?.signedUrl || url);
-        }
-      });
+    setSignedUrl('');
+    privateFileUrl(parsed.bucket, parsed.path)
+      .then((local) => { if (!cancelled) setSignedUrl(local); })
+      .catch(() => { if (!cancelled) setSignedUrl(''); });
 
     return () => { cancelled = true; };
   }, [url]);
@@ -32,7 +28,7 @@ export function useSignedUrl(url: string | null | undefined): string {
 }
 
 /**
- * Hook to resolve multiple image URLs to signed URLs in batch.
+ * Hook to load multiple private images for display in this tab only.
  */
 export function useSignedImageUrls(
   images: Array<{ id: string; image_url: string; image_name?: string }> | undefined
@@ -73,20 +69,10 @@ export function useSignedImageUrls(
 
       await Promise.all(
         Object.entries(bucketGroups).map(async ([bucket, items]) => {
-          const paths = items.map(i => i.path);
-          const { data } = await supabase.storage
-            .from(bucket)
-            .createSignedUrls(paths, 300);
-          if (data) {
-            data.forEach((signed, idx) => {
-              if (signed.signedUrl) {
-                results[items[idx].imgIdx] = {
-                  ...results[items[idx].imgIdx],
-                  image_url: signed.signedUrl,
-                };
-              }
-            });
-          }
+          await Promise.all(items.map(async (item) => {
+            const local = await privateFileUrl(bucket, item.path).catch(() => '');
+            results[item.imgIdx] = { ...results[item.imgIdx], image_url: local };
+          }));
         })
       );
 

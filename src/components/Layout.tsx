@@ -12,9 +12,9 @@ import { DeleteConfirmationDialog } from './DeleteConfirmationDialog';
 import { ThemeToggle } from './ThemeToggle';
 import { LanguageToggle } from './LanguageToggle';
 import { WhatsNew } from './WhatsNew';
-import { ScreenLockOverlay } from './ScreenLockOverlay';
 import { BrandThemeSelector } from './BrandThemeSelector';
-import { isScreenLocked } from '@/utils/screenLockSecurity';
+import { setScreenLocked } from '@/utils/screenLockSecurity';
+import { endSessionOnThisDevice } from '@/utils/deviceSession';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -48,10 +48,12 @@ export const Layout = ({ children }: LayoutProps) => {
   const [loggingOut, setLoggingOut] = useState(false);
   const [showNotificationSettings, setShowNotificationSettings] = useState(false);
 
-  const [isLocked, setIsLocked] = useState(() => isScreenLocked());
-
+  // Locking ends the sign-in on this device, so nothing can be reached by
+  // editing browser storage. Getting back in needs the account password.
   const handleSessionLock = useCallback(() => {
-    setIsLocked(true);
+    setScreenLocked(false);
+    toast.info('Locked for your security. Sign in again to continue.');
+    void endSessionOnThisDevice();
   }, []);
 
   const { lockNow } = useSessionTimeout(handleSessionLock, !!profile);
@@ -328,12 +330,6 @@ export const Layout = ({ children }: LayoutProps) => {
         loading={loggingOut}
       />
 
-      {isLocked && profile && (
-        <ScreenLockOverlay
-          onUnlock={() => setIsLocked(false)}
-          onSignOut={handleSignOut}
-        />
-      )}
     </div>
   );
 };

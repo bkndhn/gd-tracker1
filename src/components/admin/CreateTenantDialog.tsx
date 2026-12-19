@@ -59,15 +59,20 @@ function generateRandomPassword(length = 14): string {
   const digits = '23456789';
   const symbols = '!@#$%^&*';
   const all = upper + lower + digits + symbols;
-  let pwd = '';
-  pwd += upper[Math.floor(Math.random() * upper.length)];
-  pwd += lower[Math.floor(Math.random() * lower.length)];
-  pwd += digits[Math.floor(Math.random() * digits.length)];
-  pwd += symbols[Math.floor(Math.random() * symbols.length)];
-  for (let i = 4; i < length; i++) {
-    pwd += all[Math.floor(Math.random() * all.length)];
+  // Cryptographically secure picks (no Math.random)
+  const pick = (max: number): number => {
+    const limit = Math.floor(0x100000000 / max) * max;
+    const buf = new Uint32Array(1);
+    do { crypto.getRandomValues(buf); } while (buf[0] >= limit);
+    return buf[0] % max;
+  };
+  const chars = [upper[pick(upper.length)], lower[pick(lower.length)], digits[pick(digits.length)], symbols[pick(symbols.length)]];
+  for (let i = 4; i < length; i++) chars.push(all[pick(all.length)]);
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = pick(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
   }
-  return pwd.split('').sort(() => 0.5 - Math.random()).join('');
+  return chars.join('');
 }
 
 export const CreateTenantDialog: React.FC<CreateTenantDialogProps> = ({
