@@ -2083,6 +2083,12 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      find_visit_ids_by_phone: {
+        Args: { _phone: string }
+        Returns: {
+          gd_entry_id: string
+        }[]
+      }
       gd_image_upload_within_limits: {
         Args: { _object_name: string }
         Returns: boolean
@@ -2090,11 +2096,21 @@ export type Database = {
       get_user_admin_id_secure: { Args: { user_uuid: string }; Returns: string }
       get_user_role_secure: { Args: { user_uuid: string }; Returns: string }
       get_user_shop_id_secure: { Args: { user_uuid: string }; Returns: string }
+      get_visit_custom_values: {
+        Args: { _entry_ids: string[]; _field_ids: string[] }
+        Returns: {
+          custom_field_id: string
+          custom_field_option_id: string
+          gd_entry_id: string
+          value: string
+        }[]
+      }
       inspect_staff_permissions: {
         Args: { _category: string; _shop_id: string; _user_id: string }
         Returns: Json
       }
       is_super_admin: { Args: { user_uuid: string }; Returns: boolean }
+      mask_customer_phone: { Args: { _phone: string }; Returns: string }
       plan_limit_exempt: { Args: Record<PropertyKey, never>; Returns: boolean }
       verify_cron_secret: { Args: { _secret: string }; Returns: boolean }
     }
