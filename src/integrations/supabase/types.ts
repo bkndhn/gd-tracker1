@@ -2083,6 +2083,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      gd_image_upload_within_limits: {
+        Args: { _object_name: string }
+        Returns: boolean
+      }
       get_user_admin_id_secure: { Args: { user_uuid: string }; Returns: string }
       get_user_role_secure: { Args: { user_uuid: string }; Returns: string }
       get_user_shop_id_secure: { Args: { user_uuid: string }; Returns: string }
@@ -2091,6 +2095,7 @@ export type Database = {
         Returns: Json
       }
       is_super_admin: { Args: { user_uuid: string }; Returns: boolean }
+      plan_limit_exempt: { Args: Record<PropertyKey, never>; Returns: boolean }
       verify_cron_secret: { Args: { _secret: string }; Returns: boolean }
     }
     Enums: {
