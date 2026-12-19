@@ -40,6 +40,9 @@ import { toast } from 'sonner';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { PredictiveReorderPanel } from './PredictiveReorderPanel';
 import { RequirementsReport } from '@/components/RequirementsReport';
+import { PurchaseHelpReport } from '@/components/requirements/PurchaseHelpReport';
+import { RequirementFeedbackDialog, RequirementFeedbackInfo, RequirementTrailDialog, type FeedbackTarget } from '@/components/requirements/RequirementFeedback';
+import { canAddReceiptUpdate, canSetAvailability } from '@/lib/operationPermissions';
 import { RequirementScanner } from '@/components/RequirementScanner';
 import { RequirementsMonthlySummary } from '@/components/RequirementsMonthlySummary';
 import { ScanLine, Boxes } from 'lucide-react';
@@ -83,7 +86,9 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
   const isAdmin = role === 'admin' || role === 'super_admin';
   const isManager = role === 'manager';
 
-  const { requirements, visibleShops, loading, saving, createRequirement, updateStatus, undoStatus } = useRequirements();
+  const { requirements, visibleShops, loading, saving, createRequirement, updateStatus, undoStatus, saveFeedback } = useRequirements();
+  const [feedbackTarget, setFeedbackTarget] = useState<FeedbackTarget | null>(null);
+  const [trailReq, setTrailReq] = useState<StockRequirement | null>(null);
 
   const [undoTarget, setUndoTarget] = useState<StockRequirement | null>(null);
   const [undoReason, setUndoReason] = useState('');
@@ -621,6 +626,15 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
   const defaultTab = isWarehouse ? 'queue' : 'raise';
   const [activeTab, setActiveTab] = useState<string>(defaultTab);
   const canRaise = !isWarehouse;
+  const openDemand = useMemo(() => {
+    const m: Record<string, number> = {};
+    for (const r of requirements) {
+      if (r.status !== 'requested') continue;
+      const k = `${(r.category || '').trim().toLowerCase()}|${(r.size || '').trim().toLowerCase()}`;
+      m[k] = (m[k] || 0) + r.quantity;
+    }
+    return m;
+  }, [requirements]);
   const canSeeInsights = isAdmin || isManager || isWarehouse;
   const tabCount = 2 + (canRaise ? 1 : 0) + (canSeeInsights ? 2 : 0);
   const gridCols = tabCount === 5 ? 'grid-cols-5' : tabCount === 4 ? 'grid-cols-4' : tabCount === 3 ? 'grid-cols-3' : tabCount === 2 ? 'grid-cols-2' : 'grid-cols-1';
@@ -1281,6 +1295,7 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
                             })}
                           </div>
                         )}
+                        <RequirementFeedbackInfo r={r} />
                       </div>
 
                       {/* Footer Action Row: Packed, Moved, Received, Reject, Undo */}
@@ -1311,6 +1326,19 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
                               <XCircle className="h-3.5 w-3.5" /> Reject
                             </Button>
                           )}
+                          {canSetAvailability(r, !!canFulfil(r)) && (
+                            <Button size="sm" variant="outline" className="gap-1 text-xs" onClick={() => setFeedbackTarget({ req: r, kind: 'availability' })}>
+                              <Boxes className="h-3.5 w-3.5 text-amber-600" /> {r.availability_status ? 'Change availability' : 'Availability'}
+                            </Button>
+                          )}
+                          {canAddReceiptUpdate(r, { id: profile?.id, role, shopId: p?.shop_id }) && (
+                            <Button size="sm" variant="outline" className="gap-1 text-xs" onClick={() => setFeedbackTarget({ req: r, kind: 'receipt' })}>
+                              <FileText className="h-3.5 w-3.5 text-emerald-600" /> {r.receipt_condition ? 'Edit receipt update' : 'Update after receiving'}
+                            </Button>
+                          )}
+                          <Button size="sm" variant="ghost" className="gap-1 text-xs" onClick={() => setTrailReq(r)}>
+                            <Clock className="h-3.5 w-3.5" /> History
+                          </Button>
                         </div>
 
                         {/* Admin & Manager Undo Button */}
@@ -1335,7 +1363,7 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
           </Card>
         </TabsContent>
         <TabsContent value="stock" className="mt-4">
-          <StockInventory adminId={effectiveAdminId} canEdit={isAdmin || isManager || isWarehouse} userName={p?.name || 'Staff'}
+          <StockInventory openDemand={openDemand} adminId={effectiveAdminId} canEdit={isAdmin || isManager || isWarehouse} userName={p?.name || 'Staff'}
             onRequest={canRaise ? (it) => { setForm(f => ({ ...f, note: [it.item, it.size && `Size ${it.size}`, it.category].filter(Boolean).join(' · ') })); setActiveTab('raise'); toast.success('Fill quantity and send your request'); } : undefined} />
         </TabsContent>
         <TabsContent value="predictive" className="mt-4">
@@ -1343,6 +1371,7 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
         </TabsContent>
         <TabsContent value="reports" className="mt-4 space-y-4">
           <StockLevelsImport adminId={effectiveAdminId} canSave={isAdmin || isManager || isWarehouse} userName={p?.name || 'Staff'} />
+          <PurchaseHelpReport rows={requirements} />
           <RequirementsMonthlySummary rows={requirements} />
           <RequirementsReport rows={requirements} />
         </TabsContent>
@@ -1354,6 +1383,8 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
         />
       </Tabs>
 
+      <RequirementFeedbackDialog target={feedbackTarget} onClose={() => setFeedbackTarget(null)} onSave={saveFeedback} />
+      <RequirementTrailDialog req={trailReq} onClose={() => setTrailReq(null)} />
       <SubmissionReview open={reviewOpen} onOpenChange={setReviewOpen} title="Review stock requirement" rows={reviewRows} notes={form.note} busy={saving} onConfirm={() => submit(true)} />
       {/* Workflow Confirmation Dialog */}
       <Dialog open={!!action} onOpenChange={o => !o && setAction(null)}>

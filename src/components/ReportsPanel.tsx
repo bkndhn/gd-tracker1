@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, memo } from 'react';
+import { VisitReplyButton } from '@/components/chat/VisitReplies';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
@@ -1969,6 +1970,7 @@ export const ReportsPanel = ({ defaultTab }: ReportsPanelProps = {}) => {
                       </div>
                     </div>
                   )}
+                  <VisitReplyButton entry={entry} />
                 </div>
               ))}
             </div>

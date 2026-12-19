@@ -5,7 +5,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Boxes, Minus, Plus, QrCode, Trash2, Send, AlertTriangle } from 'lucide-react';
+import { Boxes, Minus, Plus, QrCode, Trash2, Send, AlertTriangle, Pencil, FileSpreadsheet, Hourglass } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { exportTableToExcel } from '@/lib/insightExports';
+import { formatISTDateTime } from '@/lib/dateUtils';
 import { toast } from 'sonner';
 
 export interface StockItem {
@@ -14,6 +18,18 @@ export interface StockItem {
 }
 
 export const stockItemCode = (s: Pick<StockItem, 'id'>) => `STK-${s.id}`;
+export const demandKey = (category: string | null | undefined, size: string | null | undefined) =>
+  `${(category || '').trim().toLowerCase()}|${(size || '').trim().toLowerCase()}`;
+/** Pieces shops are still waiting for that the shelf cannot cover. */
+export const stockShortfall = (s: Pick<StockItem, 'quantity'>, waiting: number) => Math.max(0, waiting - s.quantity);
+export type StockSort = 'name' | 'lowest' | 'recent';
+export const sortStock = <T extends Pick<StockItem, 'item' | 'size' | 'quantity' | 'min_qty' | 'updated_at'>>(rows: T[], sort: StockSort): T[] => {
+  const out = [...rows];
+  if (sort === 'lowest') out.sort((a, b) => (a.quantity - a.min_qty) - (b.quantity - b.min_qty));
+  else if (sort === 'recent') out.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+  else out.sort((a, b) => (a.item || a.size).localeCompare(b.item || b.size));
+  return out;
+};
 export const isLowStock = (s: Pick<StockItem, 'quantity' | 'min_qty'>) => s.quantity <= Math.max(0, s.min_qty);
 
 const db = () => (supabase as any).from('stock_items');
@@ -30,9 +46,14 @@ async function printItemStickers(rows: StockItem[]) {
   w.document.close();
 }
 
-interface Props { adminId?: string; canEdit: boolean; userName: string; onRequest?: (s: StockItem) => void }
+interface Props { adminId?: string; canEdit: boolean; userName: string; onRequest?: (s: StockItem) => void; openDemand?: Record<string, number> }
 
-export const StockInventory = ({ adminId, canEdit, userName, onRequest }: Props) => {
+export const StockInventory = ({ adminId, canEdit, userName, onRequest, openDemand = {} }: Props) => {
+  const [cat, setCat] = useState('');
+  const [sort, setSort] = useState<StockSort>('name');
+  const [editing, setEditing] = useState<StockItem | null>(null);
+  const [edit, setEdit] = useState({ item: '', size: '', category: '', location: '', min_qty: '' });
+  const [savingEdit, setSavingEdit] = useState(false);
   const [items, setItems] = useState<StockItem[]>([]);
   const [q, setQ] = useState('');
   const [lowOnly, setLowOnly] = useState(false);
@@ -56,8 +77,31 @@ export const StockInventory = ({ adminId, canEdit, userName, onRequest }: Props)
 
   const shown = useMemo(() => {
     const s = q.toLowerCase();
-    return items.filter(r => (!lowOnly || isLowStock(r)) && (!s || `${r.item} ${r.size} ${r.category} ${r.location}`.toLowerCase().includes(s)));
-  }, [items, q, lowOnly]);
+    return sortStock(items.filter(r => (!lowOnly || isLowStock(r)) && (!cat || r.category === cat) && (!s || `${r.item} ${r.size} ${r.category} ${r.location}`.toLowerCase().includes(s))), sort);
+  }, [items, q, lowOnly, cat, sort]);
+  const categories = useMemo(() => [...new Set(items.map(r => r.category).filter(Boolean))].sort(), [items]);
+  const waitingFor = (r: StockItem) => openDemand[demandKey(r.category, r.size)] || 0;
+  const shortCount = items.filter(r => stockShortfall(r, waitingFor(r)) > 0).length;
+
+  const openEdit = (r: StockItem) => { setEditing(r); setEdit({ item: r.item, size: r.size, category: r.category, location: r.location, min_qty: String(r.min_qty) }); };
+  const saveEdit = async () => {
+    if (!editing) return;
+    if (!edit.item.trim() && !edit.size.trim()) return toast.error('Enter an item name or size');
+    setSavingEdit(true);
+    const { error } = await db().update({
+      item: edit.item.trim().slice(0, 120), size: edit.size.trim().slice(0, 60), category: edit.category.trim().slice(0, 80),
+      location: edit.location.trim().slice(0, 80), min_qty: Math.max(0, parseInt(edit.min_qty) || 0), updated_by_name: userName,
+    }).eq('id', editing.id);
+    setSavingEdit(false);
+    if (error) return toast.error('Could not save: ' + error.message);
+    toast.success('Item updated'); setEditing(null); load();
+  };
+  const exportStock = () => exportTableToExcel({
+    title: 'Warehouse stock', subtitle: `${shown.length} items · Generated ${formatISTDateTime(new Date())} (IST)`,
+    columns: ['Item', 'Size', 'Category', 'Rack', 'In stock', 'Low stock at', 'Shops waiting for', 'Short by', 'Last updated by', 'Last updated (IST)'],
+    rows: shown.map(r => [r.item || '—', r.size || '—', r.category || '—', r.location || '—', r.quantity, r.min_qty, waitingFor(r), stockShortfall(r, waitingFor(r)), r.updated_by_name || '—', formatISTDateTime(r.updated_at)]),
+    fileName: `warehouse-stock-${new Date().toISOString().slice(0, 10)}`,
+  });
   const lowCount = items.filter(isLowStock).length;
   const total = items.reduce((a, r) => a + r.quantity, 0);
 
@@ -123,7 +167,27 @@ export const StockInventory = ({ adminId, canEdit, userName, onRequest }: Props)
           </div>
         )}
 
-        <Input placeholder="Search item, size, category, rack…" value={q} onChange={e => setQ(e.target.value)} />
+        {shortCount > 0 && (
+          <p className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+            <Hourglass className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <span>{shortCount} item{shortCount === 1 ? '' : 's'} cannot cover what shops are waiting for. Sort by "Lowest first" to see them.</span>
+          </p>
+        )}
+        <Input placeholder="Search item, size, category, rack…" value={q} onChange={e => setQ(e.target.value)} className="h-12" />
+        {categories.length > 1 && (
+          <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="group" aria-label="Category">
+            {['', ...categories].map(c => (
+              <Button key={c || 'all'} size="sm" variant={cat === c ? 'default' : 'outline'} className="min-h-11 shrink-0 rounded-full px-4" onClick={() => setCat(c)}>{c || 'All'}</Button>
+            ))}
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {([['name', 'A–Z'], ['lowest', 'Lowest first'], ['recent', 'Recently updated']] as [StockSort, string][]).map(([v, l]) => (
+            <Button key={v} size="sm" variant={sort === v ? 'secondary' : 'ghost'} className="min-h-11 rounded-full px-3" aria-pressed={sort === v} onClick={() => setSort(v)}>{l}</Button>
+          ))}
+          <div className="flex-1" />
+          {shown.length > 0 && <Button size="sm" variant="outline" className="min-h-11 gap-1.5" onClick={exportStock}><FileSpreadsheet className="h-4 w-4" /> Excel</Button>}
+        </div>
         {shown.length === 0 && <p className="text-sm text-muted-foreground text-center py-6">{items.length ? 'No matching items.' : 'No stock added yet.'}</p>}
         <div className="space-y-2">
           {shown.slice(0, 300).map(r => {
@@ -134,6 +198,12 @@ export const StockInventory = ({ adminId, canEdit, userName, onRequest }: Props)
                   <div className="min-w-0">
                     <p className="font-semibold truncate">{r.item || r.size}{r.item && r.size ? ` · ${r.size}` : ''}</p>
                     <p className="text-xs text-muted-foreground truncate">{[r.category, r.location].filter(Boolean).join(' · ') || '—'}</p>
+                    <p className="text-[11px] text-muted-foreground truncate">Updated {formatISTDateTime(r.updated_at)}{r.updated_by_name ? ` · ${r.updated_by_name}` : ''}</p>
+                    {waitingFor(r) > 0 && (
+                      <p className={`mt-1 text-xs font-medium ${stockShortfall(r, waitingFor(r)) > 0 ? 'text-destructive' : 'text-amber-700 dark:text-amber-300'}`}>
+                        Shops waiting for {waitingFor(r)}{stockShortfall(r, waitingFor(r)) > 0 ? ` · short by ${stockShortfall(r, waitingFor(r))}` : ''}
+                      </p>
+                    )}
                   </div>
                   {low ? <Badge variant="destructive" className="shrink-0"><AlertTriangle className="h-3 w-3 mr-1" />{r.quantity === 0 ? 'Out' : 'Low'}</Badge>
                     : <Badge variant="secondary" className="shrink-0">In stock</Badge>}
@@ -146,6 +216,7 @@ export const StockInventory = ({ adminId, canEdit, userName, onRequest }: Props)
                         onBlur={e => { const v = parseInt(e.target.value); if (!isNaN(v) && v !== r.quantity) setQty(r, v); }} />
                       <Button size="icon" variant="outline" className="h-11 w-11" aria-label="Increase" onClick={() => setQty(r, r.quantity + 1)}><Plus className="h-4 w-4" /></Button>
                       <div className="flex-1" />
+                      <Button size="icon" variant="ghost" className="h-11 w-11" aria-label="Edit item" onClick={() => openEdit(r)}><Pencil className="h-4 w-4" /></Button>
                       <Button size="icon" variant="ghost" className="h-11 w-11" aria-label="Print QR sticker" onClick={() => printItemStickers([r])}><QrCode className="h-4 w-4" /></Button>
                       <Button size="icon" variant="ghost" className="h-11 w-11 text-destructive" aria-label="Remove" onClick={() => remove(r)}><Trash2 className="h-4 w-4" /></Button>
                     </>
@@ -162,6 +233,27 @@ export const StockInventory = ({ adminId, canEdit, userName, onRequest }: Props)
           })}
         </div>
       </CardContent>
+      <Dialog open={!!editing} onOpenChange={o => !o && setEditing(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit stock item</DialogTitle>
+            <DialogDescription>Change the name, rack or the level at which this item counts as low.</DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-2 gap-3">
+            {([['item', 'Item name'], ['size', 'Size'], ['category', 'Category'], ['location', 'Location / rack'], ['min_qty', 'Low stock at']] as const).map(([k, label]) => (
+              <div key={k} className="space-y-1.5">
+                <Label htmlFor={`stock-edit-${k}`}>{label}</Label>
+                <Input id={`stock-edit-${k}`} className="h-12" value={edit[k]} type={k === 'min_qty' ? 'number' : 'text'} inputMode={k === 'min_qty' ? 'numeric' : undefined}
+                  onChange={e => setEdit({ ...edit, [k]: e.target.value })} />
+              </div>
+            ))}
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" className="min-h-11" onClick={() => setEditing(null)}>Cancel</Button>
+            <Button className="min-h-11" disabled={savingEdit} onClick={saveEdit}>{savingEdit ? 'Saving…' : 'Save'}</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 };
