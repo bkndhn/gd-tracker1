@@ -43,17 +43,6 @@ export const AppLogo: React.FC<AppLogoProps> = ({
   onClick,
 }) => {
   const currentSize = pixelSize || SIZE_MAP[size].box;
-  const cornerRadius = Math.round(currentSize * 0.26);
-
-  // SVG Unique IDs to prevent collision across multiple instances
-  const idPrefix = React.useId().replace(/:/g, '');
-  const bgGradId = `${idPrefix}-bg`;
-  const borderGradId = `${idPrefix}-border`;
-  const stockGradId = `${idPrefix}-stock`;
-  const growthGradId = `${idPrefix}-growth`;
-  const insightGradId = `${idPrefix}-insight`;
-  const haloGradId = `${idPrefix}-halo`;
-
   const emblem = (
     <div
       className={cn(
@@ -62,152 +51,20 @@ export const AppLogo: React.FC<AppLogoProps> = ({
       )}
       style={{ width: currentSize, height: currentSize }}
     >
-      {/* Animated ambient pulsing glow for splash/hero variants */}
       {animated && (
         <div
           className="absolute inset-0 rounded-2xl bg-primary/25 blur-xl animate-pulse -z-10 scale-125"
           aria-hidden="true"
         />
       )}
-
-      <svg
-        viewBox="0 0 512 512"
+      <img
+        src="/icon-512.png"
         width={currentSize}
         height={currentSize}
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className="w-full h-full drop-shadow-sm transition-transform duration-300 group-hover:scale-105"
-        role="img"
-        aria-label="Lost Sale Insights Emblem"
-      >
-        <defs>
-          {/* Background dynamic squircle */}
-          <linearGradient id={bgGradId} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="hsl(var(--card))" />
-            <stop offset="100%" stopColor="hsl(var(--background))" />
-          </linearGradient>
-
-          {/* Glowing Border using active theme primary and glow */}
-          <linearGradient id={borderGradId} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="hsl(var(--primary-glow, var(--primary)))" stopOpacity="0.9" />
-            <stop offset="60%" stopColor="hsl(var(--primary))" stopOpacity="0.4" />
-            <stop offset="100%" stopColor="hsl(var(--accent, var(--primary)))" stopOpacity="0.75" />
-          </linearGradient>
-
-          {/* Left Facet: Stock Inventory Vault / Warehouse Foundation */}
-          <linearGradient id={stockGradId} x1="0%" y1="100%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity="0.9" />
-            <stop offset="100%" stopColor="hsl(var(--primary-glow, var(--primary)))" />
-          </linearGradient>
-
-          {/* Right Facet: The Ascending Recovery Vector */}
-          <linearGradient id={growthGradId} x1="0%" y1="100%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="hsl(var(--accent, 180 85% 55%))" />
-            <stop offset="50%" stopColor="hsl(var(--primary-glow, var(--primary)))" />
-            <stop offset="100%" stopColor="#ffffff" />
-          </linearGradient>
-
-          {/* Top Facet: Insight Radar Surface */}
-          <linearGradient id={insightGradId} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="hsl(var(--primary-glow, var(--primary)))" />
-            <stop offset="100%" stopColor="hsl(var(--primary))" />
-          </linearGradient>
-
-          {/* Ambient center aura */}
-          <radialGradient id={haloGradId} cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity="0.4" />
-            <stop offset="70%" stopColor="hsl(var(--primary))" stopOpacity="0.1" />
-            <stop offset="100%" stopColor="hsl(var(--primary))" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-
-        {/* Squircle container badge */}
-        <rect
-          x="16"
-          y="16"
-          width="480"
-          height="480"
-          rx="124"
-          fill={`url(#${bgGradId})`}
-          stroke={`url(#${borderGradId})`}
-          strokeWidth="16"
-        />
-
-        {/* Ambient Halo */}
-        <circle cx="256" cy="256" r="210" fill={`url(#${haloGradId})`} />
-
-        {/* Unified Isometric Mark */}
-        <g>
-          {/* Base shadow plate */}
-          <polygon
-            points="256,380 376,310 376,334 256,404 136,334 136,310"
-            fill="hsl(var(--primary))"
-            opacity="0.3"
-          />
-
-          {/* Left Facet: Stock Inventory Vault / Warehouse Foundation */}
-          <path d="M 148 206 L 244 262 L 244 382 L 148 326 Z" fill={`url(#${stockGradId})`} />
-          
-          {/* Stock inventory level shelves */}
-          <path d="M 164 242 L 228 278" stroke="#ffffff" strokeWidth="4" strokeOpacity="0.5" strokeLinecap="round" />
-          <path d="M 164 276 L 228 312" stroke="#ffffff" strokeWidth="4" strokeOpacity="0.5" strokeLinecap="round" />
-          <path d="M 164 310 L 228 346" stroke="#ffffff" strokeWidth="4" strokeOpacity="0.5" strokeLinecap="round" />
-
-          {/* Right Facet: Recovery Vector Facet */}
-          <path d="M 268 262 L 364 206 L 364 326 L 268 382 Z" fill={`url(#${insightGradId})`} opacity="0.85" />
-          
-          {/* Upward pulse lines */}
-          <path d="M 284 346 L 348 310" stroke="hsl(var(--primary-glow, var(--primary)))" strokeWidth="4" strokeOpacity="0.7" strokeLinecap="round" />
-          <path d="M 284 312 L 348 276" stroke="hsl(var(--primary-glow, var(--primary)))" strokeWidth="4" strokeOpacity="0.7" strokeLinecap="round" />
-
-          {/* Top Facet: Insight Radar Surface */}
-          <path d="M 256 142 L 352 198 L 256 254 L 160 198 Z" fill={`url(#${insightGradId})`} opacity="0.9" />
-
-          {/* Core Dynamic Breakthrough Arrow (Lost Sales Converted to Captured Growth) */}
-          <path
-            d="M 216 280 L 256 216 L 336 136"
-            stroke="#ffffff"
-            strokeWidth="16"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M 216 280 L 256 216 L 336 136"
-            stroke={`url(#${growthGradId})`}
-            strokeWidth="11"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          
-          {/* Arrowhead */}
-          <polygon points="360,112 308,124 332,148" fill="#ffffff" />
-          <polygon points="360,112 308,124 332,148" fill={`url(#${growthGradId})`} />
-
-          {/* Central Insight Node (Luminous Focal Aperture) */}
-          <circle cx="256" cy="216" r="18" fill="#ffffff" />
-          <circle cx="256" cy="216" r="11" fill="hsl(var(--primary))" />
-          <circle cx="256" cy="216" r="4.5" fill="#ffffff" />
-
-          {/* Radar Horizon Arcs */}
-          <path
-            d="M 196 178 A 72 42 0 0 1 316 178"
-            fill="none"
-            stroke="hsl(var(--accent, 180 85% 55%))"
-            strokeWidth="5"
-            strokeLinecap="round"
-            strokeDasharray="7 9"
-            opacity="0.9"
-          />
-          <path
-            d="M 176 168 A 96 56 0 0 1 336 168"
-            fill="none"
-            stroke="hsl(var(--primary-glow, var(--primary)))"
-            strokeWidth="3.5"
-            strokeLinecap="round"
-            opacity="0.65"
-          />
-        </g>
-      </svg>
+        alt="Lost Sale Insights — visit log to stock request"
+        className="w-full h-full object-contain drop-shadow-sm transition-transform duration-300 group-hover:scale-105"
+        decoding="async"
+      />
     </div>
   );
 
