@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { cacheGet, cacheSet } from '@/lib/offlineDb';
+import { useAuth } from '@/hooks/useAuth';
 
-const CV_INDEX_CACHE_KEY = 'custom-value-index';
+const CV_INDEX_CACHE_KEY = 'custom-value-index:server-masked-v2';
 
 export type StandardKey = 'shop' | 'category' | 'size' | 'customer_type';
 
@@ -52,10 +53,8 @@ async function fetchValues(entryIds: string[], fieldIds: string[]) {
     let from = 0;
     // paginate: Supabase caps at 1000 rows per request
     for (;;) {
-      const { data, error } = await (supabase.from('gd_entry_custom_values') as any)
-        .select('gd_entry_id, custom_field_id, custom_field_option_id, value')
-        .in('gd_entry_id', chunk)
-        .in('custom_field_id', fieldIds)
+      const { data, error } = await supabase
+        .rpc('get_visit_custom_values', { _entry_ids: chunk, _field_ids: fieldIds })
         .range(from, from + PAGE - 1);
       if (error) throw error;
       out.push(...(data || []));
@@ -152,8 +151,10 @@ export function stdOptions(index: CustomValueIndex | undefined, key: StandardKey
 }
 
 export function useCustomValueIndex(entryIds: string[], enabled = true, adminId?: string | null) {
-  const key = entryIds.length ? `${entryIds.length}:${entryIds[0]}:${entryIds[entryIds.length - 1]}:${adminId || 'all'}` : `none:${adminId || 'all'}`;
-  const cacheKey = `${CV_INDEX_CACHE_KEY}_${adminId || 'all'}`;
+  const { user, profile } = useAuth();
+  const identity = `${user?.id || 'none'}:${profile?.role || 'none'}`;
+  const key = `${identity}:${entryIds.join(',')}:${adminId || 'all'}`;
+  const cacheKey = `${CV_INDEX_CACHE_KEY}_${identity}_${adminId || 'all'}`;
   return useQuery({
     queryKey: ['custom-value-index', key],
     queryFn: async () => {
@@ -172,7 +173,7 @@ export function useCustomValueIndex(entryIds: string[], enabled = true, adminId?
         throw err;
       }
     },
-    enabled,
+    enabled: enabled && !!user && !!profile,
     staleTime: 1000 * 60,
   });
 }

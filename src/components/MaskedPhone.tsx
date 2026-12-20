@@ -4,6 +4,7 @@ import { Eye, EyeOff, MessageSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { logAudit } from '@/utils/auditLog';
 import { toast } from 'sonner';
+import { isMaskedPhone, maskedPhoneDisplay } from '@/lib/phonePrivacy';
 
 interface MaskedPhoneProps {
   phone: string;
@@ -15,11 +16,9 @@ interface MaskedPhoneProps {
 }
 
 /**
- * Bank-Grade Customer PII Phone Masking Component
- *
- * Masks customer phone numbers by default (e.g. +91 98••• ••210) to prevent
- * internal staff from harvesting or stealing proprietary client phone lists.
- * Managers and Admins can unmask on demand, which logs an audit entry.
+ * Display masking for numbers already authorized by the server.
+ * Visit phone values are server-masked for staff; this component is not an
+ * authorization boundary. Managers and Admins can reveal permitted numbers.
  */
 export const MaskedPhone = ({
   phone,
@@ -34,7 +33,8 @@ export const MaskedPhone = ({
   const remaskTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const role = (profile as any)?.role;
-  const canUnmask = role === 'admin' || role === 'super_admin' || role === 'manager';
+  const serverMasked = isMaskedPhone(phone || '');
+  const canUnmask = !serverMasked && (role === 'admin' || role === 'super_admin' || role === 'manager');
 
   // Clean numeric digits
   const cleanPhone = (phone || '').replace(/\D/g, '');
@@ -42,10 +42,7 @@ export const MaskedPhone = ({
 
   // Format masked representation: e.g. 98••• ••210
   const getMaskedDisplay = () => {
-    if (!displayDigits || displayDigits.length < 5) return phone || '—';
-    const firstTwo = displayDigits.slice(0, 2);
-    const lastThree = displayDigits.slice(-3);
-    return `${countryCode} ${firstTwo}••• ••${lastThree}`;
+    return maskedPhoneDisplay(phone, countryCode);
   };
 
   const getFullDisplay = () => {
@@ -93,14 +90,14 @@ export const MaskedPhone = ({
 
   const openWhatsApp = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!cleanPhone) return;
+    if (serverMasked || !cleanPhone) return;
     const waNumber = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
     window.open(`https://wa.me/${waNumber}`, '_blank', 'noopener,noreferrer');
   };
 
   return (
     <div className={`inline-flex items-center gap-1.5 font-mono text-xs ${className}`}>
-      {onTimelineClick ? (
+      {onTimelineClick && !serverMasked ? (
         <button
           type="button"
           onClick={() => onTimelineClick(cleanPhone)}
@@ -131,7 +128,7 @@ export const MaskedPhone = ({
         </button>
       )}
 
-      {showWhatsAppBtn && cleanPhone && (
+      {showWhatsAppBtn && !serverMasked && cleanPhone && (
         <Button
           type="button"
           size="icon"

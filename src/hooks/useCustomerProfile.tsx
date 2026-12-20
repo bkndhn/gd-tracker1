@@ -71,11 +71,8 @@ export const useCustomerProfile = (phone: string | null, enabled = true) => {
       let entryIds: string[] = [];
 
       if (phoneFieldIds.length > 0) {
-        const { data: matches } = await (supabase.from('gd_entry_custom_values') as any)
-          .select('gd_entry_id, value')
-          .in('custom_field_id', phoneFieldIds)
-          .like('value', `%${digits}`)
-          .limit(500);
+        const { data: matches, error } = await supabase.rpc('find_visit_ids_by_phone', { _phone: digits });
+        if (error) throw error;
         entryIds = Array.from(new Set(((matches as any[]) || []).map(m => m.gd_entry_id).filter(Boolean)));
       }
 
@@ -169,11 +166,8 @@ export const useRepeatVisitorHint = (phone: string) => {
         const phoneFieldIds = await loadPhoneFieldIds();
         if (phoneFieldIds.length === 0) { if (!cancelled) setHint(null); return; }
 
-        const { data: matches } = await (supabase.from('gd_entry_custom_values') as any)
-          .select('gd_entry_id')
-          .in('custom_field_id', phoneFieldIds)
-          .like('value', `%${digits}`)
-          .limit(200);
+        const { data: matches, error } = await supabase.rpc('find_visit_ids_by_phone', { _phone: digits });
+        if (error) throw error;
         const entryIds = Array.from(new Set(((matches as any[]) || []).map(m => m.gd_entry_id).filter(Boolean)));
         if (entryIds.length === 0) { if (!cancelled) setHint(null); return; }
 

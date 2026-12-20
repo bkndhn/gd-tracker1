@@ -42,7 +42,7 @@ import { isValidPhone, type FollowUpContext } from '@/lib/whatsappFollowUp';
 import { logAudit } from '@/utils/auditLog';
 
 /** Snapshot of everything Reports needs, kept in IndexedDB for offline reads. */
-const REPORTS_CACHE_KEY = 'reports:snapshot';
+const REPORTS_CACHE_KEY = 'reports:snapshot:server-masked-v2';
 interface ReportsSnapshot {
   entries: any[];
   shops: any[];
@@ -82,8 +82,9 @@ interface ReportsPanelProps {
 }
 
 export const ReportsPanel = ({ defaultTab }: ReportsPanelProps = {}) => {
-  const { profile, isAdmin, isManager, isSuperAdmin, adminId, userShopId } = useAuth();
+  const { user, profile, isAdmin, isManager, isSuperAdmin, adminId, userShopId } = useAuth();
   const effectiveAdminId = adminId || (profile as any)?.admin_id || profile?.id;
+  const reportsCacheKey = `${REPORTS_CACHE_KEY}:${user?.id || 'none'}:${profile?.role || 'none'}:${effectiveAdminId || 'none'}`;
   const isWarehouse = (profile as any)?.role === 'warehouse';
   const initialTab = defaultTab || (isWarehouse ? 'requirements' : 'visits');
   const { isOnline, pendingCount } = useOfflineSync();
@@ -272,7 +273,7 @@ export const ReportsPanel = ({ defaultTab }: ReportsPanelProps = {}) => {
       };
 
       applySnapshot(snapshot);
-      void cacheSet(REPORTS_CACHE_KEY, snapshot);
+      void cacheSet(reportsCacheKey, snapshot);
 
     } catch (error) {
       if (import.meta.env.DEV) console.error('Error fetching data:', error);
@@ -294,7 +295,7 @@ export const ReportsPanel = ({ defaultTab }: ReportsPanelProps = {}) => {
 
   /** Serve the last successful load when the network is unavailable. */
   const hydrateFromCache = async (): Promise<boolean> => {
-    const cached = await cacheGet<ReportsSnapshot>(REPORTS_CACHE_KEY);
+    const cached = await cacheGet<ReportsSnapshot>(reportsCacheKey);
     if (!cached?.value?.entries) return false;
     applySnapshot(cached.value);
     toast.info(`Showing saved data from ${formatISTDateTime(cached.savedAt)}`);
