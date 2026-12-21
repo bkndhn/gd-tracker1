@@ -17,7 +17,19 @@ export interface PurchaseNeed {
   weeklyRate: number;
   suggestedQty: number;
   priority: NeedPriority;
+  /** Customers who left without buying this item in the period. */
+  lostVisits: number;
+  /** Lost visits whose shop received this item afterwards — follow up, do not buy again. */
+  coveredVisits: number;
+  /** Lost visits still without stock at their shop. */
+  unmetVisits: number;
+  /** Pieces on the warehouse shelf right now. */
+  onHand: number;
 }
+
+export interface VisitDemand { category: string; size: string; shop_id: string | null; shop_name?: string | null; created_at: string }
+export interface ShelfStock { category: string | null; size: string | null; quantity: number }
+export interface PurchaseSources { visits?: VisitDemand[]; stock?: ShelfStock[] }
 
 type Row = Pick<StockRequirement, 'status' | 'quantity' | 'packed_qty' | 'availability_status'>;
 
@@ -39,45 +51,91 @@ export function shortQuantity(r: Row): number {
 
 const norm = (v: string | null | undefined) => (v || '').trim().toLowerCase();
 
-/** Group everything that was asked for but not supplied in the last `days` days into a buying list. */
-export function buildPurchaseNeeds(rows: StockRequirement[], days = 30, now = Date.now()): PurchaseNeed[] {
+/**
+ * Buying list from three real sources: stock shops asked for but did not get,
+ * customers who left without buying, and what is on the warehouse shelf.
+ * Order = not supplied + lost visits still without stock + one more week of shortfall − warehouse stock.
+ */
+export function buildPurchaseNeeds(rows: StockRequirement[], days = 30, now = Date.now(), sources: PurchaseSources = {}): PurchaseNeed[] {
   const since = now - days * 86_400_000;
   const groups = new Map<string, PurchaseNeed>();
+  const group = (category: string | null | undefined, size: string | null | undefined, at: string) => {
+    const key = `${norm(category)}|${norm(size)}`;
+    let g = groups.get(key);
+    if (!g) {
+      g = {
+        key, category: category?.trim() || 'Uncategorised', size: size?.trim() || '—',
+        requests: 0, askedQty: 0, shortQty: 0, shops: [], lastAskedAt: at, reasons: [],
+        urgent: false, weeklyRate: 0, suggestedQty: 0, priority: 'low' as NeedPriority,
+        lostVisits: 0, coveredVisits: 0, unmetVisits: 0, onHand: 0,
+      };
+      groups.set(key, g);
+    }
+    if (at > g.lastAskedAt) g.lastAskedAt = at;
+    return g;
+  };
   for (const r of rows) {
     const short = shortQuantity(r);
     if (short <= 0 || new Date(r.created_at).getTime() < since) continue;
-    const key = `${norm(r.category)}|${norm(r.size)}`;
-    const g = groups.get(key) ?? {
-      key, category: r.category?.trim() || 'Uncategorised', size: r.size?.trim() || '—',
-      requests: 0, askedQty: 0, shortQty: 0, shops: [], lastAskedAt: r.created_at, reasons: [],
-      urgent: false, weeklyRate: 0, suggestedQty: 0, priority: 'low' as NeedPriority,
-    };
+    const g = group(r.category, r.size, r.created_at);
     g.requests += 1;
     g.askedQty += r.quantity || 0;
     g.shortQty += short;
     if (r.shop_name && !g.shops.includes(r.shop_name)) g.shops.push(r.shop_name);
-    if (r.created_at > g.lastAskedAt) g.lastAskedAt = r.created_at;
     if (r.urgency === 'urgent') g.urgent = true;
     const reason = (r.availability_note || r.reject_reason || r.packed_note || '').trim();
     if (reason && !g.reasons.includes(reason) && g.reasons.length < 3) g.reasons.push(reason);
-    groups.set(key, g);
+  }
+  // Latest time each shop received each item — a visit before that already has stock waiting.
+  const receivedAt = new Map<string, string>();
+  for (const r of rows) {
+    if (r.status !== 'received' || !r.received_at || !r.shop_id) continue;
+    const k = `${r.shop_id}|${norm(r.category)}|${norm(r.size)}`;
+    if ((receivedAt.get(k) || '') < r.received_at) receivedAt.set(k, r.received_at);
+  }
+  for (const v of sources.visits || []) {
+    if (!norm(v.category) && !norm(v.size)) continue;
+    if (new Date(v.created_at).getTime() < since) continue;
+    const g = group(v.category, v.size, v.created_at);
+    g.lostVisits += 1;
+    const got = v.shop_id ? receivedAt.get(`${v.shop_id}|${norm(v.category)}|${norm(v.size)}`) : undefined;
+    if (got && new Date(got).getTime() > new Date(v.created_at).getTime()) g.coveredVisits += 1;
+    else {
+      g.unmetVisits += 1;
+      if (v.shop_name && !g.shops.includes(v.shop_name)) g.shops.push(v.shop_name);
+    }
+  }
+  const shelf = new Map<string, number>();
+  for (const s of sources.stock || []) {
+    const k = `${norm(s.category)}|${norm(s.size)}`;
+    shelf.set(k, (shelf.get(k) || 0) + Math.max(0, s.quantity || 0));
   }
   const rank: Record<NeedPriority, number> = { high: 0, medium: 1, low: 2 };
-  return [...groups.values()].map(g => {
+  return [...groups.values()].filter(g => g.shortQty > 0 || g.unmetVisits > 0).map(g => {
     const weeklyRate = g.shortQty / (days / 7);
-    const priority: NeedPriority = g.urgent || g.requests >= 3 || g.shops.length >= 2 ? 'high' : g.requests === 2 ? 'medium' : 'low';
-    // Buy what is missing now, plus one more week at the same pace.
-    return { ...g, weeklyRate, priority, suggestedQty: g.shortQty + Math.ceil(weeklyRate) };
-  }).sort((a, b) => rank[a.priority] - rank[b.priority] || b.shortQty - a.shortQty);
+    const onHand = shelf.get(g.key) || 0;
+    const priority: NeedPriority = g.urgent || g.requests >= 3 || g.shops.length >= 2 || g.unmetVisits >= 5 ? 'high'
+      : g.requests === 2 || g.unmetVisits >= 2 ? 'medium' : 'low';
+    return { ...g, weeklyRate, priority, onHand, suggestedQty: Math.max(0, g.shortQty + g.unmetVisits + Math.ceil(weeklyRate) - onHand) };
+  }).sort((a, b) => rank[a.priority] - rank[b.priority] || b.suggestedQty - a.suggestedQty);
+}
+
+/** Lost visits in the period whose shop has since received the item — customers to call back, not stock to buy. */
+export function countArrivedSince(rows: StockRequirement[], days: number, now: number, visits: VisitDemand[]): number {
+  const since = now - days * 86_400_000;
+  return visits.filter(v => new Date(v.created_at).getTime() >= since && rows.some(r =>
+    r.status === 'received' && r.received_at && r.shop_id && r.shop_id === v.shop_id &&
+    norm(r.category) === norm(v.category) && norm(r.size) === norm(v.size) &&
+    new Date(r.received_at).getTime() > new Date(v.created_at).getTime())).length;
 }
 
 export function buildPurchaseHelpTable(needs: PurchaseNeed[], days: number): SheetTable {
   return {
-    title: 'Purchase help — requested but not available',
-    subtitle: `${needs.length} items · last ${days} days`,
-    columns: ['Priority', 'Category', 'Size', 'Requests', 'Asked qty', 'Not supplied', 'Suggested order', 'Shops', 'Last asked', 'Reason'],
+    title: 'Purchase help — what to buy',
+    subtitle: `${needs.length} items · last ${days} days · order = not supplied + lost visits without stock + one week of shortfall − warehouse stock`,
+    columns: ['Priority', 'Category', 'Size', 'Shop requests', 'Asked qty', 'Not supplied', 'Lost customer visits', 'Visits with stock since', 'Warehouse stock', 'Suggested order', 'Shops', 'Last asked', 'Reason'],
     rows: needs.map(n => [
-      n.priority, n.category, n.size, n.requests, n.askedQty, n.shortQty, n.suggestedQty,
+      n.priority, n.category, n.size, n.requests, n.askedQty, n.shortQty, n.lostVisits, n.coveredVisits, n.onHand, n.suggestedQty,
       n.shops.join(', ') || '—', new Date(n.lastAskedAt).toLocaleDateString('en-IN'), n.reasons.join(' | ') || '—',
     ]),
     fileName: `purchase-help-${new Date().toISOString().slice(0, 10)}`,

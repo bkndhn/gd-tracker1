@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildPurchaseNeeds, shortQuantity } from '../purchaseHelp';
+import { buildPurchaseNeeds, countArrivedSince, shortQuantity } from '../purchaseHelp';
 import { canAddReceiptUpdate, canSetAvailability } from '../operationPermissions';
 
 const NOW = new Date('2026-12-18T12:00:00Z').getTime();
@@ -29,6 +29,29 @@ describe('Purchase help list', () => {
   });
   it('ignores requests older than the chosen period', () =>
     expect(buildPurchaseNeeds([req({ status: 'rejected', created_at: '2026-10-01T00:00:00Z' })], 30, NOW)).toEqual([]));
+});
+
+describe('Purchase help with lost visits and warehouse stock', () => {
+  const visit = (o: any = {}) => ({ category: 'Shirts', size: '40', shop_id: 's1', shop_name: 'Anna Nagar', created_at: '2026-12-10T10:00:00Z', ...o });
+  it('adds lost visits and takes off what the warehouse already holds', () => {
+    const needs = buildPurchaseNeeds([req({ status: 'rejected', quantity: 4 })], 7, NOW,
+      { visits: [visit({ created_at: '2026-12-14T10:00:00Z' }), visit({ created_at: '2026-12-16T10:00:00Z' })], stock: [{ category: 'shirts', size: '40', quantity: 3 }] });
+    // 4 not supplied + 2 lost visits + 4 (one more week) − 3 on the shelf
+    expect(needs[0]).toMatchObject({ shortQty: 4, lostVisits: 2, unmetVisits: 2, onHand: 3, suggestedQty: 7 });
+  });
+  it('lists an item customers asked for even when no shop requested it', () => {
+    const needs = buildPurchaseNeeds([], 30, NOW, { visits: [visit()] });
+    expect(needs[0]).toMatchObject({ requests: 0, unmetVisits: 1, suggestedQty: 1 });
+  });
+  it('does not buy again for visits whose shop received the item afterwards', () => {
+    const rows = [req({ status: 'received', packed_qty: 5, received_at: '2026-12-12T10:00:00Z' })];
+    expect(buildPurchaseNeeds(rows, 30, NOW, { visits: [visit()] })).toEqual([]);
+    expect(countArrivedSince(rows, 30, NOW, [visit()])).toBe(1);
+  });
+  it('never suggests a negative order when the warehouse has plenty', () => {
+    const needs = buildPurchaseNeeds([], 30, NOW, { visits: [visit()], stock: [{ category: 'Shirts', size: '40', quantity: 50 }] });
+    expect(needs[0].suggestedQty).toBe(0);
+  });
 });
 
 describe('Who can update a stock request', () => {
