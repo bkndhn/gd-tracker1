@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/hooks/useAuth';
+import { usePurchaseSources } from '@/hooks/usePurchaseSources';
 import type { StockRequirement } from '@/hooks/useRequirements';
-import { buildPurchaseHelpTable, buildPurchaseNeeds, type NeedPriority } from '@/lib/purchaseHelp';
+import { buildPurchaseHelpTable, buildPurchaseNeeds, countArrivedSince, type NeedPriority } from '@/lib/purchaseHelp';
 import { exportTableToCSV, exportTableToExcel, exportTableToPDF } from '@/lib/insightExports';
+import { ArrivalBanner } from '@/components/chat/ArrivalMatches';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -17,13 +20,17 @@ const TONE: Record<NeedPriority, string> = {
 };
 const PERIODS = [7, 30, 90];
 
-/** What shops asked for but the warehouse could not give — a buying list with an optional AI summary. */
+/** Buying list from shop requests that were not supplied, customers who left without the item, and warehouse stock. */
 export function PurchaseHelpReport({ rows }: { rows: StockRequirement[] }) {
+  const { adminId } = useAuth();
+  const sources = usePurchaseSources(adminId);
   const [days, setDays] = useState(30);
   const [ai, setAi] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
-  const needs = useMemo(() => buildPurchaseNeeds(rows, days), [rows, days]);
+  const needs = useMemo(() => buildPurchaseNeeds(rows, days, Date.now(), sources.data || {}), [rows, days, sources.data]);
+  const arrived = useMemo(() => countArrivedSince(rows, days, Date.now(), sources.data?.visits || []), [rows, days, sources.data]);
   const totalShort = needs.reduce((a, n) => a + n.shortQty, 0);
+  const totalUnmet = needs.reduce((a, n) => a + n.unmetVisits, 0);
   const totalSuggested = needs.reduce((a, n) => a + n.suggestedQty, 0);
   const table = () => buildPurchaseHelpTable(needs, days);
 
@@ -33,7 +40,10 @@ export function PurchaseHelpReport({ rows }: { rows: StockRequirement[] }) {
       const { data, error } = await supabase.functions.invoke('gd-ai-insights', {
         body: {
           mode: 'summary', context: 'purchase',
-          data: { period_days: days, items: needs.slice(0, 40).map(({ key, lastAskedAt, weeklyRate, ...n }) => ({ ...n, per_week: Number(weeklyRate.toFixed(1)) })) },
+          data: {
+            period_days: days, customers_with_stock_since: arrived,
+            items: needs.slice(0, 40).map(({ key, lastAskedAt, weeklyRate, ...n }) => ({ ...n, per_week: Number(weeklyRate.toFixed(1)) })),
+          },
         },
       });
       if (error) throw error;
@@ -50,7 +60,7 @@ export function PurchaseHelpReport({ rows }: { rows: StockRequirement[] }) {
     <Card>
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base"><ShoppingCart className="h-5 w-5 text-primary" /> Purchase help</CardTitle>
-        <CardDescription>Stock that shops asked for but the warehouse could not supply — rejected, marked not available, or packed short.</CardDescription>
+        <CardDescription>What to buy, from three things: stock shops asked for but did not get, customers who left without the item, and what the warehouse holds now.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -61,14 +71,20 @@ export function PurchaseHelpReport({ rows }: { rows: StockRequirement[] }) {
           ))}
         </div>
 
-        <div className="grid grid-cols-3 gap-2">
+        {sources.isLoading && <p className="text-xs text-muted-foreground">Loading customer visits and warehouse stock…</p>}
+        {sources.isError && <p role="alert" className="text-xs text-destructive">Customer visits and warehouse stock could not be loaded — this list shows shop requests only.</p>}
+
+        <ArrivalBanner />
+
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <div className="rounded-xl border bg-primary/5 p-3"><p className="text-xs text-muted-foreground">Items to buy</p><p className="text-xl font-bold">{needs.length}</p></div>
           <div className="rounded-xl border bg-destructive/5 p-3"><p className="text-xs text-muted-foreground">Not supplied</p><p className="text-xl font-bold text-destructive">{totalShort}</p></div>
+          <div className="rounded-xl border bg-amber-500/10 p-3"><p className="text-xs text-muted-foreground">Customers left</p><p className="text-xl font-bold">{totalUnmet}</p></div>
           <div className="rounded-xl border bg-accent/30 p-3"><p className="text-xs text-muted-foreground">Suggested order</p><p className="text-xl font-bold">{totalSuggested}</p></div>
         </div>
 
         {needs.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">Nothing was left unsupplied in the last {days} days.</p>
+          <p className="py-8 text-center text-sm text-muted-foreground">Nothing was left unsupplied and no customer left for a missing item in the last {days} days.</p>
         ) : (
           <>
             <div className="flex flex-wrap gap-2">
@@ -90,21 +106,23 @@ export function PurchaseHelpReport({ rows }: { rows: StockRequirement[] }) {
                     <div className="min-w-0">
                       <p className="break-words font-semibold">{n.category} · Size {n.size}</p>
                       <p className="break-words text-xs text-muted-foreground">
-                        {n.requests} request{n.requests === 1 ? '' : 's'} · {n.shops.join(', ') || 'Shop'} · last asked {formatISTDate(n.lastAskedAt)}
+                        {n.requests ? `${n.requests} shop request${n.requests === 1 ? '' : 's'}` : 'No shop request yet'} · {n.shops.join(', ') || 'Shop'} · last asked {formatISTDate(n.lastAskedAt)}
                       </p>
                     </div>
                     <Badge className={`shrink-0 capitalize ${TONE[n.priority]}`}>{n.priority}</Badge>
                   </div>
-                  <div className="mt-2 grid grid-cols-3 gap-2 text-center text-xs">
-                    <div className="rounded-lg bg-muted/50 p-2"><p className="text-muted-foreground">Asked</p><p className="text-base font-bold tabular-nums">{n.askedQty}</p></div>
+                  <div className="mt-2 grid grid-cols-4 gap-1.5 text-center text-[11px] leading-tight">
                     <div className="rounded-lg bg-destructive/10 p-2"><p className="text-muted-foreground">Not supplied</p><p className="text-base font-bold tabular-nums text-destructive">{n.shortQty}</p></div>
+                    <div className="rounded-lg bg-amber-500/10 p-2"><p className="text-muted-foreground">Customers left</p><p className="text-base font-bold tabular-nums">{n.unmetVisits}</p></div>
+                    <div className="rounded-lg bg-muted/50 p-2"><p className="text-muted-foreground">In warehouse</p><p className="text-base font-bold tabular-nums">{n.onHand}</p></div>
                     <div className="rounded-lg bg-primary/10 p-2"><p className="text-muted-foreground">Order</p><p className="text-base font-bold tabular-nums text-primary">{n.suggestedQty}</p></div>
                   </div>
+                  {n.coveredVisits > 0 && <p className="mt-2 break-words text-xs text-muted-foreground">{n.coveredVisits} more customer{n.coveredVisits === 1 ? '' : 's'} asked before the shop received this item — follow up instead of buying.</p>}
                   {n.reasons.length > 0 && <p className="mt-2 break-words text-xs text-muted-foreground">Warehouse note: {n.reasons.join(' · ')}</p>}
                 </li>
               ))}
             </ul>
-            <p className="text-xs text-muted-foreground">Suggested order = what was not supplied, plus one more week at the same pace. "Partly available" requests count as half until they are packed.</p>
+            <p className="text-xs text-muted-foreground">Order = not supplied + customers who left and still have no stock at their shop + one more week at the same pace − what the warehouse holds. "Partly available" requests count as half until they are packed.</p>
           </>
         )}
       </CardContent>

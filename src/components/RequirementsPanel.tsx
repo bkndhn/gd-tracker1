@@ -37,6 +37,7 @@ import {
   exportFulfillmentSheetToCSV,
 } from '@/lib/manualFulfillmentSheet';
 import { toast } from 'sonner';
+import { ARRIVALS_CHANGED, openCustomerInbox } from '@/hooks/useArrivalCount';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { PredictiveReorderPanel } from './PredictiveReorderPanel';
 import { RequirementsReport } from '@/components/RequirementsReport';
@@ -605,6 +606,18 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
         notifyDispatched({ count: 1, shop_name: action.req.shop_name });
       } else if (action.to === 'received') {
         notifyReceived({ size: action.req.size, shop_name: action.req.shop_name });
+        if (!isWarehouse) {
+          const { count } = await supabase.from('product_arrival_candidates')
+            .select('id', { count: 'exact', head: true }).eq('requirement_id', action.req.id).eq('status', 'review');
+          if (count) {
+            window.dispatchEvent(new Event(ARRIVALS_CHANGED));
+            toast.success(`${count} waiting customer${count === 1 ? '' : 's'} asked for this item`, {
+              description: 'A follow-up message is drafted for each in the customer inbox.',
+              duration: 10000,
+              action: { label: 'Open inbox', onClick: openCustomerInbox },
+            });
+          }
+        }
       }
       setAction(null);
     }

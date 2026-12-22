@@ -172,12 +172,14 @@ Deno.serve(async (req) => {
 You interpret aggregated GD data (by shop, category, size, customer type, notes, dates) and give concise, actionable insights.
 Speak plainly. Use bullet points. Highlight anomalies, trends, top loss drivers, and recommend concrete actions to recover lost sales.`;
 
-    const purchasePrompt = `This is a list of stock that shops requested but the warehouse could not supply (rejected, not available, or packed short). Each item has category, size, number of requests, quantity asked, quantity not supplied, a suggested order quantity, the shops that asked, and warehouse notes.
+    const purchasePrompt = `This is a buying list built from three real sources: stock that shops requested but the warehouse could not supply (rejected, not available, or packed short), customers who visited and left without buying that item, and pieces on the warehouse shelf now.
+Each item has category, size, requests (shop requests), askedQty, shortQty (not supplied), lostVisits (customers who left), unmetVisits (their shop still has no stock), coveredVisits (their shop has received the item since), onHand (warehouse stock), suggestedQty, shops and warehouse notes. customers_with_stock_since is how many lost customers can be called back now instead of buying more.
 Write short buying advice for the owner:
 1. What to buy first and how many pieces, with the reason (cite the numbers)
 2. Items asked for by several shops or marked urgent
 3. Anything the warehouse notes suggest (supplier delay, discontinued, quality)
-4. One or two things to check before ordering
+4. Items customers asked for that no shop has requested yet, and how many customers to call back because stock has arrived
+5. One or two things to check before ordering
 Use only the numbers given. Do not invent prices, suppliers or stock levels. Plain text, short bullet points.
 
 Data:

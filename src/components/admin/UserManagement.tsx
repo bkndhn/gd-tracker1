@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { toast } from 'sonner';
+import { fetchCategoryNames } from '@/lib/categoryOptions';
 import { UserPlus, Edit, Trash2, Pause, Play, KeyRound, Search, RotateCcw, Store, Warehouse, Users } from 'lucide-react';
 import { ThemedSearchInput } from '@/components/ThemedSearchInput';
 import { Database } from '@/types/database';
@@ -36,6 +37,13 @@ interface UserManagementProps {
 export const UserManagement = ({ shops: propShops, profiles: propProfiles, onRefresh: propOnRefresh }: UserManagementProps = {}) => {
   const { user, profile: currentProfile, refreshProfile, adminId, isSuperAdmin } = useAuth();
   const effectiveAdminId = adminId || (currentProfile as any)?.admin_id || currentProfile?.id;
+  const [routeCategories, setRouteCategories] = useState<string[]>([]);
+  useEffect(() => {
+    if (!effectiveAdminId) return;
+    let live = true;
+    fetchCategoryNames(effectiveAdminId).then(names => { if (live) setRouteCategories(names); }).catch(() => { if (live) setRouteCategories([]); });
+    return () => { live = false; };
+  }, [effectiveAdminId]);
   const [profiles, setProfiles] = useState<Profile[]>(propProfiles || []);
   const [shops, setShops] = useState<Shop[]>(propShops || []);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -60,6 +68,7 @@ export const UserManagement = ({ shops: propShops, profiles: propProfiles, onRef
     shop_id: 'none',
     warehouse_all_shops: false,
     warehouse_shop_ids: [] as string[],
+    warehouse_categories: [] as string[],
   });
 
   const fetchCategoriesAndSizes = useCallback(async () => {
@@ -170,9 +179,16 @@ export const UserManagement = ({ shops: propShops, profiles: propProfiles, onRef
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
 
+      if (newUser.role === 'warehouse' && newUser.warehouse_categories.length && data?.user?.id && effectiveAdminId) {
+        const { error: routeError } = await supabase.from('warehouse_category_routes').upsert(
+          newUser.warehouse_categories.map(category => ({ admin_id: effectiveAdminId, warehouse_id: data.user.id, category, deleted_at: null })),
+          { onConflict: 'admin_id,warehouse_id,category' });
+        if (routeError) toast.error('The staff member was created, but their categories were not assigned: ' + routeError.message);
+      }
+      window.dispatchEvent(new Event('warehouse-routes-changed'));
       toast.success(`Sub-user "${newUser.name}" created successfully`);
       setIsCreateOpen(false);
-      setNewUser({ name: '', email: '', password: '', role: 'user', shop_id: 'none', warehouse_all_shops: false, warehouse_shop_ids: [] });
+      setNewUser({ name: '', email: '', password: '', role: 'user', shop_id: 'none', warehouse_all_shops: false, warehouse_shop_ids: [], warehouse_categories: [] });
       if (propOnRefresh) propOnRefresh();
       else fetchData();
     } catch (error: any) {
@@ -666,6 +682,38 @@ export const UserManagement = ({ shops: propShops, profiles: propProfiles, onRef
                       ))}
                     </div>
                   )}
+                </div>
+              )}
+              {newUser.role === 'warehouse' && (
+                <div className="space-y-2 rounded-md border p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label>Categories this person packs</Label>
+                    {routeCategories.length > 0 && (
+                      <Button type="button" variant="ghost" size="sm"
+                        onClick={() => setNewUser({ ...newUser, warehouse_categories: newUser.warehouse_categories.length === routeCategories.length ? [] : routeCategories })}>
+                        {newUser.warehouse_categories.length === routeCategories.length ? 'Clear' : 'Select all'}
+                      </Button>
+                    )}
+                  </div>
+                  {routeCategories.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">No categories found yet. Add categories first, then assign them under Role permissions & warehouse routing.</p>
+                  ) : (
+                    <div className="max-h-40 space-y-2 overflow-y-auto pt-1">
+                      {routeCategories.map(c => (
+                        <label key={c} className="flex min-h-9 items-center gap-2 text-sm">
+                          <Checkbox
+                            checked={newUser.warehouse_categories.includes(c)}
+                            onCheckedChange={(v) => setNewUser({
+                              ...newUser,
+                              warehouse_categories: v ? [...newUser.warehouse_categories, c] : newUser.warehouse_categories.filter(x => x !== c),
+                            })}
+                          />
+                          {c}
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                  <p className="text-xs text-muted-foreground">Without a category, this person cannot pack or dispatch anything.</p>
                 </div>
               )}
               <div className="flex gap-2 pt-2">

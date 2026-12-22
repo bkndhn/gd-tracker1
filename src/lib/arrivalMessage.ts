@@ -7,7 +7,7 @@ export function toWhatsAppPhone(raw: string | null | undefined): string | null {
 
 /** Message drafted for a customer whose item has now arrived at the shop they visited. */
 export function arrivalDraft(o: { category?: string | null; size?: string | null; shop?: string | null }): string {
-  const item = [o.category?.trim(), o.size?.trim() ? `size ${o.size.trim()}` : ''].filter(Boolean).join(' in ') || 'the item you asked about';
-  const item2 = o.category?.trim() ? `The ${item}` : item.charAt(0).toUpperCase() + item.slice(1);
-  return `Hello! Good news from ${o.shop?.trim() || 'our shop'}. ${item2} you asked about is now in stock. Reply to this message and we will keep one aside for you.`;
+  const named = [o.category?.trim(), o.size?.trim() ? `size ${o.size.trim()}` : ''].filter(Boolean).join(' in ');
+  const subject = named ? `The ${named} you asked about` : 'The item you asked about';
+  return `Hello! Good news from ${o.shop?.trim() || 'our shop'}. ${subject} is now in stock. Reply to this message and we will keep one aside for you.`;
 }

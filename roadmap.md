@@ -16,3 +16,9 @@
 - [x] Stronger warehouse stock page (category filter, sorting, edit, export, shops-waiting warning).
 - [x] Admin private reply to the person who logged a visit.
 - [ ] Signed-in check of the above — waits on the owner (no sign-in available from the builder).
+
+# Purchase help, warehouse setup and arrival follow-ups
+- [x] Purchase help uses real lost visits and warehouse stock, in the list, the exports and the AI advice.
+- [x] Warehouse staff can be given categories while being created, or all categories at once in Admin.
+- [x] Waiting customers surface with a drafted message when stock is received (inbox, chat button count, shortcut after receiving).
+- [ ] Create the first warehouse staff member — waits on the owner (needs their admin sign-in and a password they choose).
