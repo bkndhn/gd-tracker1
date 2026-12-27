@@ -1,3 +1,4 @@
+import { generateRandomPassword } from '@/components/admin/CreateTenantDialog';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
@@ -186,7 +187,7 @@ export const UserManagement = ({ shops: propShops, profiles: propProfiles, onRef
         if (routeError) toast.error('The staff member was created, but their categories were not assigned: ' + routeError.message);
       }
       window.dispatchEvent(new Event('warehouse-routes-changed'));
-      toast.success(`Sub-user "${newUser.name}" created successfully`);
+      toast.success(`"${newUser.name}" was added. They will be asked to set their own password the first time they sign in.`, { duration: 7000 });
       setIsCreateOpen(false);
       setNewUser({ name: '', email: '', password: '', role: 'user', shop_id: 'none', warehouse_all_shops: false, warehouse_shop_ids: [], warehouse_categories: [] });
       if (propOnRefresh) propOnRefresh();
@@ -388,10 +389,23 @@ export const UserManagement = ({ shops: propShops, profiles: propProfiles, onRef
                   Manage team members, roles, and shop assignments ({displayProfiles.length} total)
                 </CardDescription>
               </div>
-              <Button onClick={() => setIsCreateOpen(true)} className="flex items-center justify-center gap-2 w-full sm:w-auto shrink-0 rounded-xl shadow-xs">
-                <UserPlus className="h-4 w-4" />
-                Add Team Member
-              </Button>
+              <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto shrink-0">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setNewUser({ name: '', email: '', password: generateRandomPassword(), role: 'warehouse', shop_id: 'none', warehouse_all_shops: true, warehouse_shop_ids: [], warehouse_categories: routeCategories });
+                    setIsCreateOpen(true);
+                  }}
+                  className="flex items-center justify-center gap-2 w-full sm:w-auto min-h-11 rounded-xl"
+                >
+                  <UserPlus className="h-4 w-4" />
+                  Add Warehouse Staff
+                </Button>
+                <Button onClick={() => setIsCreateOpen(true)} className="flex items-center justify-center gap-2 w-full sm:w-auto min-h-11 rounded-xl shadow-xs">
+                  <UserPlus className="h-4 w-4" />
+                  Add Team Member
+                </Button>
+              </div>
             </div>
 
             {/* Search Bar & Quick Filters */}

@@ -1,3 +1,4 @@
+import { passwordChangeBlock } from '../_shared/passwordGate.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const corsHeaders = {
@@ -37,6 +38,7 @@ Deno.serve(async (req) => {
 
     // Verify user is active
     const userId = claimsData.claims.sub as string;
+    const passwordBlock = await passwordChangeBlock(req); if (passwordBlock) return passwordBlock;
     const { data: profile } = await supabase
       .from('profiles')
       .select('status')

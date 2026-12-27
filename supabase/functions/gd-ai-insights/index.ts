@@ -1,3 +1,4 @@
+import { passwordChangeBlock } from '../_shared/passwordGate.ts'
 // deno-lint-ignore-file
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -70,6 +71,7 @@ Deno.serve(async (req) => {
     const { data: userData, error: userErr } = await supa.auth.getUser(token);
     if (userErr || !userData?.user) return jsonRes({ error: 'Unauthorized' }, 401);
     const userId = userData.user.id;
+    const passwordBlock = await passwordChangeBlock(req); if (passwordBlock) return passwordBlock;
 
     // ---- Load caller profile + tenant AI toggle + quotas ----
     const { data: prof } = await supa

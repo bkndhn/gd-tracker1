@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { useAuth } from '@/hooks/useAuth';
+import { useQuery } from '@tanstack/react-query';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useRealtimeSync, useForceLogoutOnDelete } from '@/hooks/useRealtimeSync';
 import { Layout } from '@/components/Layout';
@@ -42,6 +43,17 @@ type ActiveTab = 'gd' | 'dashboard' | 'admin' | 'reports' | 'followups' | 'requi
 export const MainApp = () => {
   const { t } = useTranslation();
   const { isSuperAdmin, isAdmin, isManager, profile, user, signOut, adminId } = useAuth();
+  // The server decides whether this account still has a temporary password.
+  const { data: passwordChangePending } = useQuery({
+    queryKey: ['password-change-pending', user?.id],
+    enabled: !!user,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).rpc('password_change_pending');
+      if (error) throw error;
+      return data === true;
+    },
+  });
   const { permission } = usePushNotifications();
   const isWarehouse = (profile as any)?.role === 'warehouse';
   const { enabled: requirementsEnabled } = useRequirementsAccess();
@@ -224,8 +236,8 @@ export const MainApp = () => {
   if (!user) return null;
 
   // A temporary password must be replaced before any screen or data loads.
-  if (user.user_metadata?.must_change_password || user.user_metadata?.is_temp_password) {
-    return <MandatoryPasswordChangeModal />;
+  if (passwordChangePending || user.user_metadata?.must_change_password || user.user_metadata?.is_temp_password) {
+    return <MandatoryPasswordChangeModal required={!!passwordChangePending} />;
   }
 
   return (

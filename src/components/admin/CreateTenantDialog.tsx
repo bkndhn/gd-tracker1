@@ -53,7 +53,7 @@ interface CreateTenantDialogProps {
   onSuccess: () => void;
 }
 
-function generateRandomPassword(length = 14): string {
+export function generateRandomPassword(length = 14): string {
   const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
   const lower = 'abcdefghijkmnopqrstuvwxyz';
   const digits = '23456789';
@@ -245,6 +245,10 @@ export const CreateTenantDialog: React.FC<CreateTenantDialogProps> = ({
       }
 
       const newUserId = authData.user.id;
+
+      // The server keeps this account locked out of all data until the temporary password is replaced.
+      const { error: gateError } = await (supabase as any).rpc('require_password_change', { _user_id: newUserId });
+      if (gateError) throw new Error('The account was created, but the password-change lock could not be set: ' + gateError.message);
 
       // 3. Configure all tenant limits and permissions on the profile row
       const profilePayload = {

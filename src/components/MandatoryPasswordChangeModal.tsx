@@ -8,17 +8,20 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { PasswordStrengthIndicator } from '@/components/PasswordStrengthIndicator';
 import { validatePassword } from '@/utils/passwordPolicy';
 import { toast } from 'sonner';
+import { useQueryClient } from '@tanstack/react-query';
 import { AppLogo } from '@/components/AppLogo';
 import { KeyRound, ShieldCheck, ArrowRight } from 'lucide-react';
 
-export const MandatoryPasswordChangeModal: React.FC = () => {
+export const MandatoryPasswordChangeModal: React.FC<{ required?: boolean }> = ({ required = false }) => {
   const { user, profile, refreshProfile } = useAuth();
+  const queryClient = useQueryClient();
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
 
   // Check if mandatory password change is required
   const mustChange = Boolean(
+    required ||
     user?.user_metadata?.must_change_password ||
     (profile as any)?.must_change_password ||
     user?.user_metadata?.is_temp_password
@@ -59,17 +62,11 @@ export const MandatoryPasswordChangeModal: React.FC = () => {
 
       if (authError) throw authError;
 
-      // 2. Clear must_change_password flag in profile table
-      const { error: profileError } = await (supabase.from('profiles') as any)
-        .update({
-          must_change_password: false,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', user.id);
-
-      if (profileError) {
-        console.warn('Profile flag update warning:', profileError);
-      }
+      // 2. The server lifts the data lock only after confirming the password really changed.
+      const { data: unlocked, error: unlockError } = await (supabase as any).rpc('complete_password_change');
+      if (unlockError) throw unlockError;
+      if (unlocked === false) throw new Error('Your password was not changed. Please choose a different password.');
+      await queryClient.invalidateQueries({ queryKey: ['password-change-pending'] });
 
       await refreshProfile();
       toast.success('Your permanent password has been set! Welcome to your tenant workspace.', {

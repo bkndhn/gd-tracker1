@@ -1,3 +1,4 @@
+import { passwordChangeBlock } from '../_shared/passwordGate.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import ExcelJS from 'npm:exceljs@4.4.0';
 
@@ -64,6 +65,7 @@ Deno.serve(async (req) => {
     const { data: claimsData, error: claimsError } = await supabase.auth.getClaims(token);
     if (claimsError || !claimsData?.claims) return json({ error: 'Unauthorized' }, 401);
     const userId = claimsData.claims.sub as string;
+    const passwordBlock = await passwordChangeBlock(req); if (passwordBlock) return passwordBlock;
     const callerEmail = (claimsData.claims.email as string) || '';
 
     const { data: profile } = await supabase

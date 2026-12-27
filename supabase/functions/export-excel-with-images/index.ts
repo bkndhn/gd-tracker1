@@ -1,3 +1,4 @@
+import { passwordChangeBlock } from '../_shared/passwordGate.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import ExcelJS from 'npm:exceljs@4.4.0';
 
@@ -96,6 +97,7 @@ Deno.serve(async (req) => {
     }
 
     const userId = claimsData.claims.sub as string;
+    const passwordBlock = await passwordChangeBlock(req); if (passwordBlock) return passwordBlock;
 
     // Check role - only admin, manager, or super_admin can export
     const { data: callerProfile } = await supabaseAuth

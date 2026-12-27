@@ -1,3 +1,4 @@
+import { passwordChangeBlock } from '../_shared/passwordGate.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
 import { z } from 'npm:zod@3'
@@ -34,6 +35,7 @@ Deno.serve(async (req) => {
     }
 
     const userId = claimsData.claims.sub as string
+    const passwordBlock = await passwordChangeBlock(req); if (passwordBlock) return passwordBlock;
 
     // Check if caller is an active admin
     const { data: callerProfile, error: profileError } = await supabase
@@ -200,6 +202,10 @@ Deno.serve(async (req) => {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       })
     }
+
+    // The admin chose this password, so the new person must replace it before reading any data.
+    const { error: gateError } = await supabaseAdmin.rpc('require_password_change', { _user_id: newUser.user.id })
+    if (gateError) console.error('Could not require a password change:', gateError.message)
 
     return new Response(JSON.stringify({
       success: true,

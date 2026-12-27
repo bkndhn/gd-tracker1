@@ -1,3 +1,4 @@
+import { passwordChangeBlock } from '../_shared/passwordGate.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 const corsHeaders = {
@@ -35,6 +36,7 @@ Deno.serve(async (req) => {
     }
 
     const callerId = claimsData.claims.sub as string
+    const passwordBlock = await passwordChangeBlock(req); if (passwordBlock) return passwordBlock;
 
     // Check caller is admin
     const { data: callerProfile } = await supabase
@@ -138,6 +140,11 @@ Deno.serve(async (req) => {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       })
+    }
+
+    if (password) {
+      const { error: gateError } = await supabaseAdmin.rpc('require_password_change', { _user_id: user_id })
+      if (gateError) console.error('Could not require a password change:', gateError.message)
     }
 
     // Update email in profiles table too

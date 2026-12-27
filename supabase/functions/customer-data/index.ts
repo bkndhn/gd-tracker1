@@ -1,3 +1,4 @@
+import { passwordChangeBlock } from '../_shared/passwordGate.ts'
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { z } from 'npm:zod@3';
@@ -37,6 +38,7 @@ Deno.serve(async (req) => {
       });
     }
 
+    const passwordBlock = await passwordChangeBlock(req); if (passwordBlock) return passwordBlock;
     const { data: caller } = await supabase
       .from('profiles')
       .select('id, role, admin_id, status')
