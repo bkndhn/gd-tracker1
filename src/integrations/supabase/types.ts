@@ -1644,6 +1644,7 @@ export type Database = {
       user_sessions: {
         Row: {
           admin_id: string | null
+          auth_session_id: string | null
           created_at: string
           device_id: string
           device_label: string | null
@@ -1657,6 +1658,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           admin_id?: string | null
+          auth_session_id?: string | null
           created_at?: string
           device_id: string
           device_label?: string | null
@@ -1669,6 +1671,7 @@ export type Database = {
         }
         Update: {
           admin_id?: string | null
+          auth_session_id?: string | null
           created_at?: string
           device_id?: string
           device_label?: string | null
@@ -2112,6 +2115,10 @@ export type Database = {
       is_super_admin: { Args: { user_uuid: string }; Returns: boolean }
       mask_customer_phone: { Args: { _phone: string }; Returns: string }
       plan_limit_exempt: { Args: Record<PropertyKey, never>; Returns: boolean }
+      tenant_feature_enabled: {
+        Args: { _admin_id: string; _feature: string }
+        Returns: boolean
+      }
       verify_cron_secret: { Args: { _secret: string }; Returns: boolean }
     }
     Enums: {
