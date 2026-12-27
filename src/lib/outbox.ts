@@ -9,6 +9,7 @@
  */
 
 import { supabase } from '@/integrations/supabase/client';
+import { storageRef } from '@/utils/storageUtils';
 import { idb, OUTBOX_STORE } from './offlineDb';
 
 /** Ask the service worker to retry later, even if the app gets closed. */
@@ -284,10 +285,9 @@ async function deliver(item: OutboxItem) {
       .from('gd-voice-notes')
       .upload(path, item.voiceNote.blob, { cacheControl: '3600', upsert: false, contentType: item.voiceNote.type });
     if (error) throw error;
-    const { data: signed } = await supabase.storage.from('gd-voice-notes').createSignedUrl(data.path, 3600);
     const { error: updErr } = await supabase
       .from('goods_damaged_entries')
-      .update({ voice_note_url: signed?.signedUrl || data.path })
+      .update({ voice_note_url: storageRef('gd-voice-notes', data.path) })
       .eq('id', entryId);
     if (updErr) throw updErr;
     item.voiceUploaded = true;
@@ -303,10 +303,9 @@ async function deliver(item: OutboxItem) {
       .from('gd-entry-images')
       .upload(path, img.blob, { cacheControl: '3600', upsert: false, contentType: img.type });
     if (error) throw error;
-    const { data: signed } = await supabase.storage.from('gd-entry-images').createSignedUrl(data.path, 3600);
     const { error: dbErr } = await supabase.from('gd_entry_images').insert({
       gd_entry_id: entryId,
-      image_url: signed?.signedUrl || data.path,
+      image_url: storageRef('gd-entry-images', data.path),
       image_name: img.name,
       file_size: img.size,
     });

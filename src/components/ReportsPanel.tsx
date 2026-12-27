@@ -81,6 +81,13 @@ interface ReportsPanelProps {
   defaultTab?: 'visits' | 'requirements';
 }
 
+/** Storage path of a saved file reference, without any link token. */
+const storedFilePath = (url: string, bucket: string): string | null => {
+  const raw = url.split(`/${bucket}/`)[1]?.split('?')[0];
+  if (!raw) return null;
+  try { return decodeURIComponent(raw); } catch { return raw; }
+};
+
 export const ReportsPanel = ({ defaultTab }: ReportsPanelProps = {}) => {
   const { user, profile, isAdmin, isManager, isSuperAdmin, adminId, userShopId } = useAuth();
   const effectiveAdminId = adminId || (profile as any)?.admin_id || profile?.id;
@@ -683,14 +690,14 @@ export const ReportsPanel = ({ defaultTab }: ReportsPanelProps = {}) => {
         const entry = entries.find(e => e.id === id);
         if (entry?.gd_entry_images?.length) {
           for (const img of entry.gd_entry_images) {
-            const path = img.image_url.split('/gd-entry-images/')[1];
+            const path = storedFilePath(img.image_url, 'gd-entry-images');
             if (path) {
               await supabase.storage.from('gd-entry-images').remove([path]);
             }
           }
         }
         if (entry?.voice_note_url) {
-          const voicePath = entry.voice_note_url.split('/gd-voice-notes/')[1];
+          const voicePath = storedFilePath(entry.voice_note_url, 'gd-voice-notes');
           if (voicePath) {
             await supabase.storage.from('gd-voice-notes').remove([voicePath]);
           }

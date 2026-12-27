@@ -223,6 +223,11 @@ export const MainApp = () => {
 
   if (!user) return null;
 
+  // A temporary password must be replaced before any screen or data loads.
+  if (user.user_metadata?.must_change_password || user.user_metadata?.is_temp_password) {
+    return <MandatoryPasswordChangeModal />;
+  }
+
   return (
     <>
       <FeatureTour />

@@ -5,6 +5,9 @@ import { permitsIntakeShop, normalizeInternationalPhone } from '../_shared/opera
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
+// Token-free reference to a private file; viewers must request their own short-lived link.
+const storageRef = (bucket: string, path: string) =>
+  `${SUPABASE_URL.replace(/\/$/, '')}/storage/v1/object/sign/${bucket}/${encodeURI(path)}`;
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const PHONE_NUMBER_ID = Deno.env.get('WHATSAPP_PHONE_NUMBER_ID');
 const ACCESS_TOKEN = Deno.env.get('WHATSAPP_ACCESS_TOKEN');
@@ -135,8 +138,7 @@ async function createEntry(supa: any, session: any, contact: any) {
       const path = `${contact.admin_id}/${entry.id}/${Date.now()}-wa-voice.ogg`;
       const up = await supa.storage.from('gd-voice-notes').upload(path, media.bytes, { contentType: String(media.mime).split(';')[0].trim() });
       if (!up.error) {
-        const { data: signed } = await supa.storage.from('gd-voice-notes').createSignedUrl(path, 3600);
-        await supa.from('goods_damaged_entries').update({ voice_note_url: signed?.signedUrl || path }).eq('id', entry.id);
+        await supa.from('goods_damaged_entries').update({ voice_note_url: storageRef('gd-voice-notes', path) }).eq('id', entry.id);
       }
     }
   }
@@ -152,10 +154,9 @@ async function createEntry(supa: any, session: any, contact: any) {
     const path = `${contact.admin_id}/${entry.id}/${Date.now()}-${i}-wa.${ext}`;
     const up = await supa.storage.from('gd-entry-images').upload(path, media.bytes, { contentType: imgMime });
     if (up.error) continue;
-    const { data: signed } = await supa.storage.from('gd-entry-images').createSignedUrl(path, 3600);
     await supa.from('gd_entry_images').insert({
       gd_entry_id: entry.id,
-      image_url: signed?.signedUrl || path,
+      image_url: storageRef('gd-entry-images', path),
       image_name: `whatsapp-${i + 1}.${ext}`,
       file_size: media.bytes.byteLength,
     });

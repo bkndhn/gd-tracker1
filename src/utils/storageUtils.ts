@@ -6,6 +6,15 @@ import { supabase } from '@/integrations/supabase/client';
  */
 const BUCKET_NAMES = ['gd-entry-images', 'gd-voice-notes', 'gd-images'];
 
+/**
+ * Reference saved with a record for a private file. It carries no access token, so it cannot be
+ * opened on its own: every viewer needs a fresh, short-lived link checked against their current access.
+ */
+export function storageRef(bucket: string, path: string): string {
+  const base = String(import.meta.env.VITE_SUPABASE_URL || '').replace(/\/$/, '');
+  return `${base}/storage/v1/object/sign/${bucket}/${encodeURI(path).replace(/'/g, '%27')}`;
+}
+
 export function parseStorageUrl(url: string): { bucket: string; path: string } | null {
   if (!url) return null;
   
@@ -98,10 +107,5 @@ export async function uploadFile(
   });
   if (error) throw error;
   
-  // Create a signed URL for immediate use
-  const { data: signedData } = await supabase.storage
-    .from(bucket)
-    .createSignedUrl(data.path, 3600);
-  
-  return signedData?.signedUrl || data.path;
+  return storageRef(bucket, data.path);
 }

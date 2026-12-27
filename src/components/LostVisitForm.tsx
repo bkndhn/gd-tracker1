@@ -4,6 +4,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useCachedData } from '@/hooks/useCachedData';
 import { useOfflineSync } from '@/hooks/useOfflineSync';
 import { supabase } from '@/integrations/supabase/client';
+import { storageRef } from '@/utils/storageUtils';
 import { useTranslation } from '@/i18n';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -192,8 +193,7 @@ export const LostVisitForm = () => {
       const fileName = `${tenantPrefix}/${entryId}/${Date.now()}-${index}-${file.name}`;
       const { data, error } = await supabase.storage.from('gd-entry-images').upload(fileName, file, { cacheControl: '3600', upsert: false });
       if (error) throw error;
-      const { data: signedData } = await supabase.storage.from('gd-entry-images').createSignedUrl(data.path, 3600);
-      const imageUrl = signedData?.signedUrl || data.path;
+      const imageUrl = storageRef('gd-entry-images', data.path);
       const { error: dbError } = await supabase.from('gd_entry_images').insert({
         gd_entry_id: entryId, image_url: imageUrl, image_name: file.name, file_size: file.size,
       });
@@ -207,8 +207,7 @@ export const LostVisitForm = () => {
     const fileName = `${tenantPrefix}/${entryId}/${Date.now()}-${voiceNoteFile.name}`;
     const { data, error } = await supabase.storage.from('gd-voice-notes').upload(fileName, voiceNoteFile, { cacheControl: '3600', upsert: false });
     if (error) throw error;
-    const { data: signedData } = await supabase.storage.from('gd-voice-notes').createSignedUrl(data.path, 3600);
-    return signedData?.signedUrl || data.path;
+    return storageRef('gd-voice-notes', data.path);
   };
 
   /** Fields ordered by the admin's export field order, then any remaining fields. */

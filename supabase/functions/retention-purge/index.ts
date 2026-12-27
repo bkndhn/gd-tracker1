@@ -8,6 +8,12 @@ interface RetentionPolicy {
   purge_audit_logs?: boolean;
 }
 
+const storedFilePath = (url: string | null | undefined, bucket: string): string | null => {
+  const raw = url?.split(`/${bucket}/`)[1]?.split('?')[0];
+  if (!raw) return null;
+  try { return decodeURIComponent(raw); } catch { return raw; }
+};
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
@@ -73,10 +79,10 @@ Deno.serve(async (req) => {
             .in('entry_id', entryIds);
 
           const imagePaths = (images || [])
-            .map((i: any) => i.image_url?.split('/gd-entry-images/')[1])
+            .map((i: any) => storedFilePath(i.image_url, 'gd-entry-images'))
             .filter(Boolean);
           const voicePaths = (oldEntries || [])
-            .map((e: any) => e.voice_note_url?.split('/gd-voice-notes/')[1])
+            .map((e: any) => storedFilePath(e.voice_note_url, 'gd-voice-notes'))
             .filter(Boolean);
           const evidencePaths = (evidence || []).map((e: any) => e.storage_path).filter(Boolean);
 

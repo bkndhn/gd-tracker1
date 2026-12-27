@@ -148,7 +148,8 @@ export async function captureException(error: unknown, options: CaptureOptions =
       message,
       stack,
       component_stack: options.componentStack?.slice(0, 8000) || null,
-      url: (typeof location !== 'undefined' ? location.href : '').slice(0, 1000),
+      // origin + path only: the query string and hash can carry sign-in or reset tokens
+      url: (typeof location !== 'undefined' ? location.origin + location.pathname : '').slice(0, 1000),
       user_agent: (typeof navigator !== 'undefined' ? navigator.userAgent : '').slice(0, 500),
       session_id: getSessionId(),
       fingerprint: fp,
