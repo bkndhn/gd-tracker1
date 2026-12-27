@@ -2036,6 +2036,10 @@ export type Database = {
         Args: { _admin_id: string; _shop_id: string }
         Returns: boolean
       }
+      complete_password_change: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       ensure_current_profile: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -2114,7 +2118,15 @@ export type Database = {
       }
       is_super_admin: { Args: { user_uuid: string }; Returns: boolean }
       mask_customer_phone: { Args: { _phone: string }; Returns: string }
+      password_change_pending: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       plan_limit_exempt: { Args: Record<PropertyKey, never>; Returns: boolean }
+      require_password_change: {
+        Args: { _user_id: string }
+        Returns: undefined
+      }
       tenant_feature_enabled: {
         Args: { _admin_id: string; _feature: string }
         Returns: boolean
