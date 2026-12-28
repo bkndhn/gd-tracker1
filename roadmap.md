@@ -22,3 +22,10 @@
 - [x] Warehouse staff can be given categories while being created, or all categories at once in Admin.
 - [x] Waiting customers surface with a drafted message when stock is received (inbox, chat button count, shortcut after receiving).
 - [ ] Create the first warehouse staff member — waits on the owner (needs their admin sign-in and a password they choose).
+
+# Password lock, warehouse setup and win-back insights
+- [x] Accounts given a temporary password cannot read or change any data until they set their own.
+- [x] "Add Warehouse Staff" button in Admin → Users with categories and a generated password.
+- [x] Win-back funnel on the dashboard (left → contacted → replied → bought, time to first message, by shop).
+- [x] Copy a ready supplier order from Purchase Help.
+- [ ] Create the first warehouse staff member — waits on the owner (needs their admin sign-in).

@@ -9,6 +9,7 @@ export type DashboardWidgetId =
   | 'ai'
   | 'top_fixes'
   | 'stock_gap'
+  | 'recovery'
   | 'by_shop'
   | 'by_category'
   | 'by_size'
@@ -27,6 +28,7 @@ export const DASHBOARD_WIDGETS: DashboardWidgetMeta[] = [
   { id: 'kpi_total', label: 'Total', group: 'kpi' },
   { id: 'top_fixes', label: 'Top 3 Fixes', group: 'section' },
   { id: 'stock_gap', label: 'Stock & Size Gaps', group: 'section' },
+  { id: 'recovery', label: 'Win-back Funnel', group: 'section' },
   { id: 'charts', label: 'Analytics Charts', group: 'section' },
   { id: 'ai', label: 'AI Insights', group: 'section' },
   { id: 'by_shop', label: 'Breakdown: By Shop', group: 'breakdown' },

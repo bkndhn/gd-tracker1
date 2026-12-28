@@ -3,13 +3,13 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { usePurchaseSources } from '@/hooks/usePurchaseSources';
 import type { StockRequirement } from '@/hooks/useRequirements';
-import { buildPurchaseHelpTable, buildPurchaseNeeds, countArrivedSince, type NeedPriority } from '@/lib/purchaseHelp';
+import { buildPurchaseHelpTable, buildPurchaseNeeds, buildSupplierOrderMessage, countArrivedSince, type NeedPriority } from '@/lib/purchaseHelp';
 import { exportTableToCSV, exportTableToExcel, exportTableToPDF } from '@/lib/insightExports';
 import { ArrivalBanner } from '@/components/chat/ArrivalMatches';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { ShoppingCart, Sparkles, FileSpreadsheet, FileText, Download } from 'lucide-react';
+import { ShoppingCart, Sparkles, FileSpreadsheet, FileText, Download, ClipboardCopy } from 'lucide-react';
 import { formatISTDate } from '@/lib/dateUtils';
 import { toast } from 'sonner';
 
@@ -33,6 +33,15 @@ export function PurchaseHelpReport({ rows }: { rows: StockRequirement[] }) {
   const totalUnmet = needs.reduce((a, n) => a + n.unmetVisits, 0);
   const totalSuggested = needs.reduce((a, n) => a + n.suggestedQty, 0);
   const table = () => buildPurchaseHelpTable(needs, days);
+  const supplierOrder = useMemo(() => buildSupplierOrderMessage(needs), [needs]);
+  const copySupplierOrder = async () => {
+    try {
+      await navigator.clipboard.writeText(supplierOrder);
+      toast.success('Supplier order copied — paste it into a message to your supplier');
+    } catch {
+      toast.error('Could not copy. Use Excel or PDF instead.');
+    }
+  };
 
   const askAi = async () => {
     setAiBusy(true);
@@ -89,6 +98,7 @@ export function PurchaseHelpReport({ rows }: { rows: StockRequirement[] }) {
           <>
             <div className="flex flex-wrap gap-2">
               <Button className="min-h-11 gap-1.5" disabled={aiBusy} onClick={askAi}><Sparkles className="h-4 w-4" /> {aiBusy ? 'Thinking…' : 'AI buying advice'}</Button>
+              {supplierOrder && <Button variant="outline" className="min-h-11 gap-1.5" onClick={copySupplierOrder}><ClipboardCopy className="h-4 w-4" /> Copy supplier order</Button>}
               <Button variant="outline" className="min-h-11 gap-1.5" onClick={() => exportTableToExcel(table())}><FileSpreadsheet className="h-4 w-4" /> Excel</Button>
               <Button variant="outline" className="min-h-11 gap-1.5" onClick={() => exportTableToPDF(table())}><FileText className="h-4 w-4" /> PDF</Button>
               <Button variant="outline" className="min-h-11 gap-1.5" onClick={() => exportTableToCSV(table())}><Download className="h-4 w-4" /> CSV</Button>

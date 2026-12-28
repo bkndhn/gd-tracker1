@@ -27,6 +27,7 @@ import { useFieldLabels } from '@/hooks/useFieldLabels';
 import { AIInsightsPanel } from './AIInsightsPanel';
 import { TopFixesCard } from './TopFixesCard';
 import { StockGapReport } from './StockGapReport';
+import { RecoveryFunnelCard } from './RecoveryFunnelCard';
 import { PredictiveReorderPanel } from './PredictiveReorderPanel';
 import { useFollowUps } from '@/hooks/useFollowUps';
 import { useCustomValueIndex, stdValue, stdOptions } from '@/hooks/useEntryCustomValues';
@@ -718,6 +719,9 @@ export const Dashboard = () => {
     ) : null,
     stock_gap: allEntries && allEntries.length > 0 ? (
       <div className="mt-6"><StockGapReport entries={allEntries as any} onDrill={openDrill} /></div>
+    ) : null,
+    recovery: allEntries && allEntries.length > 0 ? (
+      <div className="mt-6"><RecoveryFunnelCard entries={allEntries as any} followUps={followUpRows as any} /></div>
     ) : null,
     predictive: allEntries && allEntries.length > 0 ? (
       <div className="mt-6"><PredictiveReorderPanel entries={allEntries as any} /></div>

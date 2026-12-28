@@ -141,3 +141,19 @@ export function buildPurchaseHelpTable(needs: PurchaseNeed[], days: number): She
     fileName: `purchase-help-${new Date().toISOString().slice(0, 10)}`,
   } as SheetTable;
 }
+
+/** Plain-text order enquiry for a supplier, listing only items with something to buy. */
+export function buildSupplierOrderMessage(needs: PurchaseNeed[], businessName?: string | null): string {
+  const lines = needs.filter(n => n.suggestedQty > 0);
+  if (lines.length === 0) return '';
+  const total = lines.reduce((a, n) => a + n.suggestedQty, 0);
+  return [
+    'Hello, we would like to order the items below.',
+    'Please confirm price, availability and delivery date.',
+    '',
+    ...lines.map((n, i) => `${i + 1}. ${n.category} · ${n.size} — ${n.suggestedQty} pcs${n.urgent ? ' (urgent)' : ''}`),
+    '',
+    `Total: ${total} pcs`,
+    ...(businessName?.trim() ? ['', `— ${businessName.trim()}`] : []),
+  ].join('\n');
+}
