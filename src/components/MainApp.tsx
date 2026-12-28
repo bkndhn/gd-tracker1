@@ -44,7 +44,7 @@ export const MainApp = () => {
   const { t } = useTranslation();
   const { isSuperAdmin, isAdmin, isManager, profile, user, signOut, adminId } = useAuth();
   // The server decides whether this account still has a temporary password.
-  const { data: passwordChangePending } = useQuery({
+  const { data: passwordChangePending, isLoading: passwordCheckLoading, isError: passwordCheckFailed, fetchStatus: passwordCheckFetch } = useQuery({
     queryKey: ['password-change-pending', user?.id],
     enabled: !!user,
     staleTime: 60_000,
@@ -234,6 +234,17 @@ export const MainApp = () => {
   };
 
   if (!user) return null;
+
+  // Nothing mounts (and no data is requested) until the server has answered.
+  // Offline there is no server to ask and none to read from, so saved offline work stays usable.
+  const passwordCheckOffline = passwordCheckFetch === 'paused' || !navigator.onLine;
+  if (!passwordCheckOffline && (passwordCheckLoading || passwordCheckFailed)) {
+    return (
+      <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground" role="status">
+        {passwordCheckFailed ? 'Could not verify your account. Check your connection and reload.' : 'Loading…'}
+      </div>
+    );
+  }
 
   // A temporary password must be replaced before any screen or data loads.
   if (passwordChangePending || user.user_metadata?.must_change_password || user.user_metadata?.is_temp_password) {
