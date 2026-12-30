@@ -1,3 +1,4 @@
+import { ReportPeriodPicker } from './ReportPeriodPicker';
 import { useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -44,7 +45,7 @@ export const PredictiveReorderPanel = ({ entries }: Props) => {
     summary,
     availableCategories,
     windowDays,
-    setWindowDays,
+    setWindowDays, from, to, changePeriod, period,
     leadTimeDays,
     setLeadTimeDays,
     categoryFilter,
@@ -116,22 +117,7 @@ export const PredictiveReorderPanel = ({ entries }: Props) => {
         {/* Responsive Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/50">
           <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
-            {/* Horizon Selector */}
-            <div className="grid grid-cols-4 sm:flex rounded-xl border bg-muted/70 p-1 w-full sm:w-auto gap-0.5">
-              {RANGES.map((r) => (
-                <Button
-                  key={r.days}
-                  size="sm"
-                  variant={windowDays === r.days ? 'secondary' : 'ghost'}
-                  className={`h-7.5 text-xs px-2 sm:px-2.5 font-medium rounded-lg justify-center transition-all ${
-                    windowDays === r.days ? 'bg-background shadow-xs text-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                  onClick={() => setWindowDays(r.days)}
-                >
-                  {r.label}
-                </Button>
-              ))}
-            </div>
+            <ReportPeriodPicker days={windowDays} from={from} to={to} onChange={changePeriod} />
 
             {/* Category Filter */}
             {availableCategories.length > 0 && (

@@ -1,4 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useOptionShopLinks } from '@/hooks/useOptionShopLinks';
+import { optionsForShop } from '@/lib/optionShopMapping';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/useAuth';
 import { useCachedData } from '@/hooks/useCachedData';
@@ -70,7 +72,7 @@ export const LostVisitForm = () => {
   const [reviewOpen, setReviewOpen] = useState(false);
   const [userShop, setUserShop] = useState<any>(null);
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
-  const [customFieldOptions, setCustomFieldOptions] = useState<Record<string, CustomFieldOption[]>>({});
+  const [allCustomFieldOptions, setCustomFieldOptions] = useState<Record<string, CustomFieldOption[]>>({});
   const [customFieldValues, setCustomFieldValues] = useState<Record<string, string>>({});
   const [selectedImages, setSelectedImages] = useState<File[]>([]);
   const [voiceNoteFile, setVoiceNoteFile] = useState<File | null>(null);
@@ -87,6 +89,12 @@ export const LostVisitForm = () => {
   const [exportOrder, setExportOrder] = useState<string[]>([]);
 
   const adminId = (profile as any)?.admin_id || profile?.id;
+  const optionLinks = useOptionShopLinks(adminId);
+  const shopField = customFields.find(f=>f.standard_key==='shop');
+  const selectedShopOption = shopField ? (allCustomFieldOptions[shopField.id]||[]).find(o=>o.id===customFieldValues[shopField.id]) : undefined;
+  const mappedShop = profile?.shop_id || selectedShopOption?.legacy_id || (shopFallbackId==='none'?null:shopFallbackId);
+  const customFieldOptions = useMemo(()=>optionsForShop(allCustomFieldOptions,mappedShop,optionLinks.data||[]),[allCustomFieldOptions,mappedShop,optionLinks.data]);
+
 
 
   const fetchSettings = useCallback(async () => {
@@ -248,6 +256,7 @@ export const LostVisitForm = () => {
   const validateField = (field: CustomField, raw: string | undefined): string | null => {
     const type = field.field_type || 'dropdown';
     const value = (raw ?? '').trim();
+    if (['dropdown','radio'].includes(type) && (allCustomFieldOptions[field.id]||[]).length > 0 && !(customFieldOptions[field.id]||[]).length) return null;
 
     if (type === 'dropdown' || type === 'radio') {
       if (!value) return field.is_mandatory ? `${field.name} requires a selection` : null;
@@ -340,7 +349,7 @@ export const LostVisitForm = () => {
     try {
       if (!isOnline) {
         const offlineCustomValues = Object.entries(customFieldValues)
-          .filter(([, v]) => v !== undefined && v !== null && v !== '')
+          .filter(([id, v]) => v !== undefined && v !== null && v !== '' && !(['dropdown','radio'].includes(customFields.find(f=>f.id===id)?.field_type||'dropdown') && !(customFieldOptions[id]||[]).some(o=>o.id===v)))
           .map(([fieldId, v]) => {
             const field = customFields.find(f => f.id === fieldId);
             const type = field?.field_type || 'dropdown';
@@ -376,7 +385,7 @@ export const LostVisitForm = () => {
       if (selectedImages.length > 0) await uploadImages(createdEntry.id);
 
       const customValueInserts = Object.entries(customFieldValues)
-        .filter(([, v]) => v !== undefined && v !== null && v !== '')
+        .filter(([id, v]) => v !== undefined && v !== null && v !== '' && !(['dropdown','radio'].includes(customFields.find(f=>f.id===id)?.field_type||'dropdown') && !(customFieldOptions[id]||[]).some(o=>o.id===v)))
         .map(([fieldId, v]) => {
           const field = customFields.find(f => f.id === fieldId);
           const type = field?.field_type || 'dropdown';
@@ -490,7 +499,7 @@ export const LostVisitForm = () => {
             </div>
           ) : null}
 
-          {customFields.filter(f => !(profile?.shop_id && f.is_standard && f.standard_key === 'shop')).map((field) => {
+          {customFields.filter(f => !(profile?.shop_id && f.is_standard && f.standard_key === 'shop') && !(['dropdown','radio'].includes(f.field_type) && (allCustomFieldOptions[f.id]||[]).length > 0 && !(customFieldOptions[f.id]||[]).length)).map((field) => {
             const type = field.field_type || 'dropdown';
             const fieldOptions = customFieldOptions[field.id] || [];
             const value = customFieldValues[field.id] || '';

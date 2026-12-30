@@ -39,7 +39,9 @@ export interface PredictiveSummary {
 }
 
 export interface PredictiveDemandOptions {
-  windowDays: number; // 7, 30, or 90
+  windowDays: number; // 7, 30, 90 or a custom inclusive duration
+  now?: number;
+  startMs?: number;
   supplierLeadTimeDays?: number; // default 5
   safetyStockDays?: number; // default 3
   avgItemPriceINR?: number; // default 1,500
@@ -56,8 +58,8 @@ export function computePredictiveDemand(
   const safetyDays = options.safetyStockDays ?? 3;
   const avgPrice = options.avgItemPriceINR ?? 1500;
 
-  const now = Date.now();
-  const cutoffMs = now - windowDays * 86400000;
+  const now = options.now ?? Date.now();
+  const cutoffMs = options.startMs ?? now - windowDays * 86400000;
   const baselineCutoffMs = now - windowDays * 2 * 86400000;
 
   // 1. Group recent lost visits and previous baseline visits by Category + Size
@@ -70,6 +72,7 @@ export function computePredictiveDemand(
     const sz = e.sizes?.size?.trim() || 'Standard';
     const key = `${cat}___${sz}`;
 
+    if (time > now) return;
     if (time >= cutoffMs) {
       const existing = currentCounts.get(key) || { category: cat, size: sz, count: 0 };
       existing.count += 1;
@@ -82,6 +85,7 @@ export function computePredictiveDemand(
   // 2. Also account for live counter requirements in the pipeline
   requirements.forEach((r) => {
     const time = new Date(r.created_at).getTime();
+    if (time > now) return;
     if (time >= cutoffMs) {
       const cat = r.category?.trim() || 'General';
       const sz = r.size?.trim() || 'Standard';

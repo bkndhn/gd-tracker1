@@ -10,6 +10,7 @@ import {
   type PredictiveSummary,
   type WarehouseInventoryItem,
 } from '@/lib/predictiveDemand';
+import { reportPeriod } from '@/lib/reportPeriod';
 import { toast } from 'sonner';
 
 export const usePredictiveDemand = (initialEntries?: InsightEntry[]) => {
@@ -21,6 +22,10 @@ export const usePredictiveDemand = (initialEntries?: InsightEntry[]) => {
 
   // Tunable forecasting options
   const [windowDays, setWindowDays] = useState<number>(30);
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const period = reportPeriod(windowDays, from, to);
+  const changePeriod = (days: number, start: string, end: string) => { setWindowDays(days); setFrom(start); setTo(end); };
   const [leadTimeDays, setLeadTimeDays] = useState<number>(5);
   const [safetyDays, setSafetyDays] = useState<number>(3);
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
@@ -94,11 +99,11 @@ export const usePredictiveDemand = (initialEntries?: InsightEntry[]) => {
   // Compute prediction results
   const result = useMemo(() => {
     return computePredictiveDemand(entries, requirements, inventory, {
-      windowDays,
+      windowDays: period.days, now: period.end, startMs: period.start,
       supplierLeadTimeDays: leadTimeDays,
       safetyStockDays: safetyDays,
     });
-  }, [entries, requirements, inventory, windowDays, leadTimeDays, safetyDays]);
+  }, [entries, requirements, inventory, windowDays, from, to, leadTimeDays, safetyDays]);
 
   // Filtered list
   const filteredItems = useMemo(() => {
@@ -151,7 +156,7 @@ export const usePredictiveDemand = (initialEntries?: InsightEntry[]) => {
     allItems: result.items,
     summary: result.summary,
     availableCategories,
-    windowDays,
+    windowDays: period.days, from, to, changePeriod, period,
     setWindowDays,
     leadTimeDays,
     setLeadTimeDays,
@@ -163,6 +168,6 @@ export const usePredictiveDemand = (initialEntries?: InsightEntry[]) => {
     setSeverityFilter,
     raiseRestockRequirement,
     buildPurchaseOrderSheet: (targetItems?: PredictiveDemandItem[]) =>
-      buildPurchaseOrderSheet(targetItems || filteredItems, windowDays),
+      ({...buildPurchaseOrderSheet(targetItems || filteredItems, period.days), subtitle: `Demand: ${period.label} · current inventory`}),
   };
 };

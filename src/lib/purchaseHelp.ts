@@ -56,8 +56,8 @@ const norm = (v: string | null | undefined) => (v || '').trim().toLowerCase();
  * customers who left without buying, and what is on the warehouse shelf.
  * Order = not supplied + lost visits still without stock + one more week of shortfall − warehouse stock.
  */
-export function buildPurchaseNeeds(rows: StockRequirement[], days = 30, now = Date.now(), sources: PurchaseSources = {}): PurchaseNeed[] {
-  const since = now - days * 86_400_000;
+export function buildPurchaseNeeds(rows: StockRequirement[], days = 30, now = Date.now(), sources: PurchaseSources = {}, start?: number): PurchaseNeed[] {
+  const since = start ?? now - days * 86_400_000;
   const groups = new Map<string, PurchaseNeed>();
   const group = (category: string | null | undefined, size: string | null | undefined, at: string) => {
     const key = `${norm(category)}|${norm(size)}`;
@@ -76,7 +76,7 @@ export function buildPurchaseNeeds(rows: StockRequirement[], days = 30, now = Da
   };
   for (const r of rows) {
     const short = shortQuantity(r);
-    if (short <= 0 || new Date(r.created_at).getTime() < since) continue;
+    if (short <= 0 || new Date(r.created_at).getTime() < since || new Date(r.created_at).getTime() > now) continue;
     const g = group(r.category, r.size, r.created_at);
     g.requests += 1;
     g.askedQty += r.quantity || 0;
@@ -95,7 +95,7 @@ export function buildPurchaseNeeds(rows: StockRequirement[], days = 30, now = Da
   }
   for (const v of sources.visits || []) {
     if (!norm(v.category) && !norm(v.size)) continue;
-    if (new Date(v.created_at).getTime() < since) continue;
+    if (new Date(v.created_at).getTime() < since || new Date(v.created_at).getTime() > now) continue;
     const g = group(v.category, v.size, v.created_at);
     g.lostVisits += 1;
     const got = v.shop_id ? receivedAt.get(`${v.shop_id}|${norm(v.category)}|${norm(v.size)}`) : undefined;
@@ -121,9 +121,9 @@ export function buildPurchaseNeeds(rows: StockRequirement[], days = 30, now = Da
 }
 
 /** Lost visits in the period whose shop has since received the item — customers to call back, not stock to buy. */
-export function countArrivedSince(rows: StockRequirement[], days: number, now: number, visits: VisitDemand[]): number {
-  const since = now - days * 86_400_000;
-  return visits.filter(v => new Date(v.created_at).getTime() >= since && rows.some(r =>
+export function countArrivedSince(rows: StockRequirement[], days: number, now: number, visits: VisitDemand[], start?: number): number {
+  const since = start ?? now - days * 86_400_000;
+  return visits.filter(v => new Date(v.created_at).getTime() >= since && new Date(v.created_at).getTime() <= now && rows.some(r =>
     r.status === 'received' && r.received_at && r.shop_id && r.shop_id === v.shop_id &&
     norm(r.category) === norm(v.category) && norm(r.size) === norm(v.size) &&
     new Date(r.received_at).getTime() > new Date(v.created_at).getTime())).length;

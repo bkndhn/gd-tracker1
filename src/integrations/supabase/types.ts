@@ -917,6 +917,49 @@ export type Database = {
           },
         ]
       }
+      option_shop_links: {
+        Row: {
+          admin_id: string
+          created_at: string
+          custom_field_option_id: string
+          id: string
+          shop_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          admin_id: string
+          created_at?: string
+          custom_field_option_id: string
+          id?: string
+          shop_id: string
+          updated_at?: string
+        }
+        Update: {
+          admin_id?: string
+          created_at?: string
+          custom_field_option_id?: string
+          id?: string
+          shop_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "option_shop_links_custom_field_option_id_fkey"
+            columns: ["custom_field_option_id"]
+            isOneToOne: false
+            referencedRelation: "custom_field_options"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "option_shop_links_shop_id_fkey"
+            columns: ["shop_id"]
+            isOneToOne: false
+            referencedRelation: "shops"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       product_arrival_candidates: {
         Row: {
           admin_id: string

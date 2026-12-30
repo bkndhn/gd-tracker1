@@ -1,3 +1,5 @@
+import { ReportPeriodPicker } from '@/components/ReportPeriodPicker';
+import { reportPeriod } from '@/lib/reportPeriod';
 import { useMemo, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
@@ -25,14 +27,17 @@ export function PurchaseHelpReport({ rows }: { rows: StockRequirement[] }) {
   const { adminId } = useAuth();
   const sources = usePurchaseSources(adminId);
   const [days, setDays] = useState(30);
+  const [from,setFrom] = useState('');
+  const [to,setTo] = useState('');
+  const period = reportPeriod(days, from, to);
   const [ai, setAi] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
-  const needs = useMemo(() => buildPurchaseNeeds(rows, days, Date.now(), sources.data || {}), [rows, days, sources.data]);
-  const arrived = useMemo(() => countArrivedSince(rows, days, Date.now(), sources.data?.visits || []), [rows, days, sources.data]);
+  const needs = useMemo(() => buildPurchaseNeeds(rows, period.days, period.end, sources.data || {}, period.start), [rows, days, from, to, sources.data]);
+  const arrived = useMemo(() => countArrivedSince(rows, period.days, period.end, sources.data?.visits || [], period.start), [rows, days, from, to, sources.data]);
   const totalShort = needs.reduce((a, n) => a + n.shortQty, 0);
   const totalUnmet = needs.reduce((a, n) => a + n.unmetVisits, 0);
   const totalSuggested = needs.reduce((a, n) => a + n.suggestedQty, 0);
-  const table = () => buildPurchaseHelpTable(needs, days);
+  const table = () => ({...buildPurchaseHelpTable(needs, period.days), subtitle: `${period.label} · current shelf stock · ${needs.length} items`});
   const supplierOrder = useMemo(() => buildSupplierOrderMessage(needs), [needs]);
   const copySupplierOrder = async () => {
     try {
@@ -50,7 +55,7 @@ export function PurchaseHelpReport({ rows }: { rows: StockRequirement[] }) {
         body: {
           mode: 'summary', context: 'purchase',
           data: {
-            period_days: days, customers_with_stock_since: arrived,
+            period_days: period.days, period: period.label, customers_with_stock_since: arrived,
             items: needs.slice(0, 40).map(({ key, lastAskedAt, weeklyRate, ...n }) => ({ ...n, per_week: Number(weeklyRate.toFixed(1)) })),
           },
         },
@@ -72,13 +77,8 @@ export function PurchaseHelpReport({ rows }: { rows: StockRequirement[] }) {
         <CardDescription>What to buy, from three things: stock shops asked for but did not get, customers who left without the item, and what the warehouse holds now.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {PERIODS.map(d => (
-            <Button key={d} size="sm" variant={days === d ? 'default' : 'outline'} className="min-h-11 rounded-full px-4" onClick={() => { setDays(d); setAi(''); }}>
-              {d} days
-            </Button>
-          ))}
-        </div>
+        <ReportPeriodPicker days={days} from={from} to={to} onChange={(d,f,t)=>{setDays(d);setFrom(f);setTo(t);setAi('');}} />
+        <p className="text-xs text-muted-foreground">Demand period: {period.label}. Warehouse quantities are current, not historical.</p>
 
         {sources.isLoading && <p className="text-xs text-muted-foreground">Loading customer visits and warehouse stock…</p>}
         {sources.isError && <p role="alert" className="text-xs text-destructive">Customer visits and warehouse stock could not be loaded — this list shows shop requests only.</p>}
@@ -93,7 +93,7 @@ export function PurchaseHelpReport({ rows }: { rows: StockRequirement[] }) {
         </div>
 
         {needs.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">Nothing was left unsupplied and no customer left for a missing item in the last {days} days.</p>
+          <p className="py-8 text-center text-sm text-muted-foreground">Nothing was left unsupplied and no customer left for a missing item in {period.label.toLowerCase()}.</p>
         ) : (
           <>
             <div className="flex flex-wrap gap-2">

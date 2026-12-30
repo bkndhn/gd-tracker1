@@ -1,3 +1,5 @@
+import { useOptionShopLinks } from '@/hooks/useOptionShopLinks';
+import { optionsForShop } from '@/lib/optionShopMapping';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
@@ -95,7 +97,7 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
   const [undoReason, setUndoReason] = useState('');
 
   const [reqCustomFields, setReqCustomFields] = useState<any[]>([]);
-  const [reqCustomOptions, setReqCustomOptions] = useState<Record<string, any[]>>({});
+  const [allReqCustomOptions, setReqCustomOptions] = useState<Record<string, any[]>>({});
   const [customFormValues, setCustomFormValues] = useState<Record<string, string>>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [customInputToggles, setCustomInputToggles] = useState<Record<string, boolean>>({});
@@ -107,6 +109,9 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
     shop_id: p?.shop_id || '',
     note: '',
   });
+  const optionLinks=useOptionShopLinks(effectiveAdminId);
+  const reqCustomOptions=useMemo(()=>optionsForShop(allReqCustomOptions,form.shop_id,optionLinks.data||[]),[allReqCustomOptions,form.shop_id,optionLinks.data]);
+
 
   // User's assigned shop (matches LostVisitForm pattern)
   const userShop = useMemo(() => {
@@ -232,9 +237,9 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
   // Dynamic requirement fields strictly filtered by is_visible !== false and ordered by display_order
   const visibleRequirementFields = useMemo(() => {
     return reqCustomFields
-      .filter(f => f.is_visible !== false)
+      .filter(f => f.is_visible !== false && !(['dropdown','radio'].includes(f.field_type) && (allReqCustomOptions[f.id]||[]).length>0 && !(reqCustomOptions[f.id]||[]).length))
       .sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0));
-  }, [reqCustomFields]);
+  }, [reqCustomFields, allReqCustomOptions, reqCustomOptions]);
 
   // Set intelligent initial defaults for quantity / urgency custom fields
   useEffect(() => {
@@ -542,7 +547,7 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
     // Prepare human-readable values for custom_values mapping
     const finalCustomValues: Record<string, string> = {};
     Object.entries(customFormValues).forEach(([fId, val]) => {
-      if (!val || !String(val).trim()) return;
+      if (!val || !String(val).trim() || !visibleRequirementFields.some(f=>f.id===fId)) return;
       const f = reqCustomFields.find(field => field.id === fId);
       const type = f?.field_type || 'dropdown';
       if (type === 'dropdown' || type === 'radio') {

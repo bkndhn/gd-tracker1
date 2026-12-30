@@ -10,6 +10,7 @@ import { validatePassword } from '@/utils/passwordPolicy';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import { AppLogo } from '@/components/AppLogo';
+import { finishPasswordUpdate } from '@/lib/passwordUpdate';
 import { KeyRound, ShieldCheck, ArrowRight } from 'lucide-react';
 
 export const MandatoryPasswordChangeModal: React.FC<{ required?: boolean }> = ({ required = false }) => {
@@ -50,25 +51,13 @@ export const MandatoryPasswordChangeModal: React.FC<{ required?: boolean }> = ({
 
     setLoading(true);
     try {
-      // 1. Update Auth user password & clear temporary metadata
-      const { error: authError } = await supabase.auth.updateUser({
-        password: newPassword,
-        data: {
-          must_change_password: false,
-          is_temp_password: false,
-          password_changed_at: new Date().toISOString(),
-        },
-      });
-
-      if (authError) throw authError;
-
-      // 2. The server lifts the data lock only after confirming the password really changed.
-      const { data: unlocked, error: unlockError } = await (supabase as any).rpc('complete_password_change');
-      if (unlockError) throw unlockError;
-      if (unlocked === false) throw new Error('Your password was not changed. Please choose a different password.');
-      await queryClient.invalidateQueries({ queryKey: ['password-change-pending'] });
-
-      await refreshProfile();
+      await finishPasswordUpdate(
+        () => supabase.auth.updateUser({ password: newPassword, data: { must_change_password: false, is_temp_password: false } }),
+        () => supabase.rpc('complete_password_change'),
+      );
+      queryClient.setQueriesData({ queryKey: ['password-change-pending'] }, false);
+      void queryClient.invalidateQueries({ queryKey: ['password-change-pending'] });
+      void refreshProfile();
       toast.success('Your permanent password has been set! Welcome to your tenant workspace.', {
         duration: 5000,
       });

@@ -42,10 +42,12 @@ export const useAuth = () => {
     });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
+      (event, session) => {
         setUser(session?.user || null);
         if (session?.user) {
-          fetchProfile(session.user.id);
+          // Auth callbacks run inside the auth lock. Defer database work until it is released.
+          const id = session.user.id;
+          setTimeout(() => { void fetchProfile(id); }, 0);
         } else {
           setProfile(null);
           localStorage.removeItem(PROFILE_CACHE_KEY);

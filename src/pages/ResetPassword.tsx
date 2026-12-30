@@ -10,9 +10,12 @@ import { Package, ArrowLeft } from 'lucide-react';
 import { AppLogo } from '@/components/AppLogo';
 import { useNavigate } from 'react-router-dom';
 import { checkRateLimit, recordRateLimitAttempt } from '@/utils/rateLimiter';
+import { finishPasswordUpdate } from '@/lib/passwordUpdate';
+import { useQueryClient } from '@tanstack/react-query';
 
 export const ResetPassword = () => {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [loading, setLoading] = useState(false);
   const [isRecovery, setIsRecovery] = useState(false);
   const [sessionReady, setSessionReady] = useState(false);
@@ -198,26 +201,17 @@ export const ResetPassword = () => {
     setError('');
 
     try {
-      const { error } = await supabase.auth.updateUser({
-        password: newPassword,
-      });
-
-      if (error) {
-        recordRateLimitAttempt('auth:reset-password', 'session', false);
-        throw error;
-      }
-
+      await finishPasswordUpdate(
+        () => supabase.auth.updateUser({ password: newPassword, data: { must_change_password: false, is_temp_password: false } }),
+        () => supabase.rpc('complete_password_change'),
+      );
       recordRateLimitAttempt('auth:reset-password', 'session', true);
-      toast.success('Password updated successfully');
-      
-      // Clear URL hash
+      queryClient.setQueriesData({ queryKey: ['password-change-pending'] }, false);
+      toast.success('Password updated successfully. You are signed in with your new password.');
+      setNewPassword('');
+      setConfirmPassword('');
       window.history.replaceState(null, '', window.location.pathname);
-      
-      // Sign out to ensure clean slate
-      await supabase.auth.signOut();
-      
-      // Redirect to login
-      navigate('/');
+      navigate('/', { replace: true });
     } catch (err: any) {
       setError(err.message || 'Failed to update password');
     } finally {

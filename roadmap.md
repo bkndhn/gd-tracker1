@@ -29,3 +29,14 @@
 - [x] Win-back funnel on the dashboard (left → contacted → replied → bought, time to first message, by shop).
 - [x] Copy a ready supplier order from Purchase Help.
 - [ ] Create the first warehouse staff member — waits on the owner (needs their admin sign-in).
+
+# Password reset, scoped buying reports and warehouse limits
+- [ ] Finish password reset with a verified success and no endless updating state (also temporary passwords).
+- [ ] Remove the brand emblem from all search inputs.
+- [ ] Custom From/To dates in AI Demand and Purchase Help, including exports.
+- [ ] Correlate lost visits, no/low availability, short supply and purchase quantities.
+- [ ] Shop-to-custom-option mapping in Admin and both forms.
+- [ ] Warehouse staff quota display and server enforcement on creation/role-change/restore.
+- [ ] Faster page switching without remounting or rerendering inactive panels.
+- [ ] Explain actual role permissions and category warehouses in the app.
+- [ ] Warehouses with shared buildings/different floors or separate locations; separate stock, staff, categories and permitted shops.

@@ -1,3 +1,4 @@
+import { OptionShopMapping } from './admin/OptionShopMapping';
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
@@ -479,6 +480,7 @@ export const AdminPanel = () => {
           <TabsContent value="fields" className="space-y-6 mt-0">
             {/* 1. Custom Field Management with Quotas */}
             <CustomFieldManagement />
+            <OptionShopMapping />
 
             {/* 2. Requirement & Stock Workflow Settings */}
             <RequirementSettings />
