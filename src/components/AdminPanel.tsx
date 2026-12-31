@@ -1,3 +1,4 @@
+import { WarehouseManagement } from './admin/WarehouseManagement';
 import { OptionShopMapping } from './admin/OptionShopMapping';
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '@/integrations/supabase/client';
@@ -474,6 +475,7 @@ export const AdminPanel = () => {
             {/* 3. User & Staff Management */}
             <UserManagement shops={shops} profiles={profiles} onRefresh={fetchData} />
             <OperationsAccess />
+            <WarehouseManagement />
           </TabsContent>
 
           {/* Tab 2: Forms & Fields */}

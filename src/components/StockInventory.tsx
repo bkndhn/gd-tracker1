@@ -1,3 +1,6 @@
+import { useAuth } from '@/hooks/useAuth';
+import { useWarehouses } from '@/hooks/useWarehouses';
+import { Select,SelectTrigger,SelectContent,SelectItem,SelectValue } from '@/components/ui/select';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
 import { supabase } from '@/integrations/supabase/client';
@@ -13,7 +16,7 @@ import { formatISTDateTime } from '@/lib/dateUtils';
 import { toast } from 'sonner';
 
 export interface StockItem {
-  id: string; admin_id: string; item: string; size: string; category: string;
+  id: string; warehouse_id?: string | null; admin_id: string; item: string; size: string; category: string;
   location: string; quantity: number; min_qty: number; updated_by_name: string | null; updated_at: string;
 }
 
@@ -49,6 +52,11 @@ async function printItemStickers(rows: StockItem[]) {
 interface Props { adminId?: string; canEdit: boolean; userName: string; onRequest?: (s: StockItem) => void; openDemand?: Record<string, number> }
 
 export const StockInventory = ({ adminId, canEdit, userName, onRequest, openDemand = {} }: Props) => {
+  const {user,isAdmin}=useAuth(); const warehouses=useWarehouses();
+  const [warehouseId,setWarehouseId]=useState('all');
+  const [newWarehouseId,setNewWarehouseId]=useState('');
+  const editableWarehouses=(warehouses.data?.warehouses||[]).filter(w=>isAdmin||warehouses.data?.members.some(m=>m.warehouse_id===w.id&&m.profile_id===user?.id));
+  const mayEdit=(r:StockItem)=>canEdit&&(isAdmin||!!editableWarehouses.find(w=>w.id===r.warehouse_id));
   const [cat, setCat] = useState('');
   const [sort, setSort] = useState<StockSort>('name');
   const [editing, setEditing] = useState<StockItem | null>(null);
@@ -70,15 +78,16 @@ export const StockInventory = ({ adminId, canEdit, userName, onRequest, openDema
   useEffect(() => {
     if (!adminId) return;
     const ch = supabase.channel(`stock-items-${Math.random().toString(36).slice(2)}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'stock_items', filter: `admin_id=eq.${adminId}` }, () => load())
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'stock_items', filter: `admin_id=eq.${adminId}` }, () => load())
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'stock_items', filter: `admin_id=eq.${adminId}` }, () => load())
       .subscribe();
     return () => { supabase.removeChannel(ch); };
   }, [adminId, load]);
 
   const shown = useMemo(() => {
     const s = q.toLowerCase();
-    return sortStock(items.filter(r => (!lowOnly || isLowStock(r)) && (!cat || r.category === cat) && (!s || `${r.item} ${r.size} ${r.category} ${r.location}`.toLowerCase().includes(s))), sort);
-  }, [items, q, lowOnly, cat, sort]);
+    return sortStock(items.filter(r => (warehouseId==='all'||(warehouseId==='unassigned'?!r.warehouse_id:r.warehouse_id===warehouseId)) && (!lowOnly || isLowStock(r)) && (!cat || r.category === cat) && (!s || `${r.item} ${r.size} ${r.category} ${r.location}`.toLowerCase().includes(s))), sort);
+  }, [items, q, lowOnly, cat, sort, warehouseId]);
   const categories = useMemo(() => [...new Set(items.map(r => r.category).filter(Boolean))].sort(), [items]);
   const waitingFor = (r: StockItem) => openDemand[demandKey(r.category, r.size)] || 0;
   const shortCount = items.filter(r => stockShortfall(r, waitingFor(r)) > 0).length;
@@ -89,6 +98,7 @@ export const StockInventory = ({ adminId, canEdit, userName, onRequest, openDema
     if (!edit.item.trim() && !edit.size.trim()) return toast.error('Enter an item name or size');
     setSavingEdit(true);
     const { error } = await db().update({
+      warehouse_id:editing.warehouse_id || null,
       item: edit.item.trim().slice(0, 120), size: edit.size.trim().slice(0, 60), category: edit.category.trim().slice(0, 80),
       location: edit.location.trim().slice(0, 80), min_qty: Math.max(0, parseInt(edit.min_qty) || 0), updated_by_name: userName,
     }).eq('id', editing.id);
@@ -98,8 +108,8 @@ export const StockInventory = ({ adminId, canEdit, userName, onRequest, openDema
   };
   const exportStock = () => exportTableToExcel({
     title: 'Warehouse stock', subtitle: `${shown.length} items · Generated ${formatISTDateTime(new Date())} (IST)`,
-    columns: ['Item', 'Size', 'Category', 'Rack', 'In stock', 'Low stock at', 'Shops waiting for', 'Short by', 'Last updated by', 'Last updated (IST)'],
-    rows: shown.map(r => [r.item || '—', r.size || '—', r.category || '—', r.location || '—', r.quantity, r.min_qty, waitingFor(r), stockShortfall(r, waitingFor(r)), r.updated_by_name || '—', formatISTDateTime(r.updated_at)]),
+    columns: ['Warehouse', 'Item', 'Size', 'Category', 'Rack', 'In stock', 'Low stock at', 'Shops waiting for', 'Short by', 'Last updated by', 'Last updated (IST)'],
+    rows: shown.map(r => [warehouses.data?.warehouses.find(w=>w.id===r.warehouse_id)?.name||'Unassigned', r.item || '—', r.size || '—', r.category || '—', r.location || '—', r.quantity, r.min_qty, waitingFor(r), stockShortfall(r, waitingFor(r)), r.updated_by_name || '—', formatISTDateTime(r.updated_at)]),
     fileName: `warehouse-stock-${new Date().toISOString().slice(0, 10)}`,
   });
   const lowCount = items.filter(isLowStock).length;
@@ -114,8 +124,10 @@ export const StockInventory = ({ adminId, canEdit, userName, onRequest, openDema
 
   const add = async () => {
     if (!adminId || (!draft.item.trim() && !draft.size.trim())) return toast.error('Enter an item name or size');
+    if(!newWarehouseId)return toast.error('Select the warehouse for this stock');
     setAdding(true);
     const { error } = await db().insert({
+      warehouse_id:newWarehouseId||null,
       admin_id: adminId, item: draft.item.trim(), size: draft.size.trim(), category: draft.category.trim(),
       location: draft.location.trim(), quantity: Math.max(0, parseInt(draft.quantity) || 0),
       min_qty: Math.max(0, parseInt(draft.min_qty) || 0), updated_by_name: userName,
@@ -141,6 +153,8 @@ export const StockInventory = ({ adminId, canEdit, userName, onRequest, openDema
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
+        <Select value={warehouseId} onValueChange={setWarehouseId}><SelectTrigger aria-label="Filter warehouse stock"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="all">All permitted warehouses</SelectItem>{isAdmin&&<SelectItem value="unassigned">Unassigned legacy stock</SelectItem>}{warehouses.data?.warehouses.map(w=><SelectItem key={w.id} value={w.id}>{w.name} · {w.floor || w.location}</SelectItem>)}</SelectContent></Select>
+
         <div className="grid grid-cols-3 gap-2">
           <div className="rounded-xl border bg-primary/5 p-3"><p className="text-xs text-muted-foreground">Items</p><p className="text-xl font-bold">{items.length}</p></div>
           <div className="rounded-xl border bg-accent/30 p-3"><p className="text-xs text-muted-foreground">Units</p><p className="text-xl font-bold">{total.toLocaleString('en-IN')}</p></div>
@@ -149,9 +163,10 @@ export const StockInventory = ({ adminId, canEdit, userName, onRequest, openDema
           </button>
         </div>
 
-        {canEdit && (
+        {canEdit && editableWarehouses.length>0 && (
           <div className="rounded-xl border p-3 space-y-2">
             <p className="text-sm font-semibold">Add item</p>
+            <Select value={newWarehouseId} onValueChange={setNewWarehouseId}><SelectTrigger aria-label="Warehouse for new stock"><SelectValue placeholder="Select warehouse"/></SelectTrigger><SelectContent>{editableWarehouses.map(w=><SelectItem key={w.id} value={w.id}>{w.name} · {w.floor || w.location}</SelectItem>)}</SelectContent></Select>
             <div className="grid grid-cols-2 gap-2">
               <Input placeholder="Item name" value={draft.item} onChange={e => setDraft({ ...draft, item: e.target.value })} />
               <Input placeholder="Size" value={draft.size} onChange={e => setDraft({ ...draft, size: e.target.value })} />
@@ -197,7 +212,7 @@ export const StockInventory = ({ adminId, canEdit, userName, onRequest, openDema
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="font-semibold truncate">{r.item || r.size}{r.item && r.size ? ` · ${r.size}` : ''}</p>
-                    <p className="text-xs text-muted-foreground truncate">{[r.category, r.location].filter(Boolean).join(' · ') || '—'}</p>
+                    <p className="text-xs text-muted-foreground truncate">{[warehouses.data?.warehouses.find(w=>w.id===r.warehouse_id)?.name || (isAdmin?'Unassigned':''), r.category, r.location].filter(Boolean).join(' · ') || '—'}</p>
                     <p className="text-[11px] text-muted-foreground truncate">Updated {formatISTDateTime(r.updated_at)}{r.updated_by_name ? ` · ${r.updated_by_name}` : ''}</p>
                     {waitingFor(r) > 0 && (
                       <p className={`mt-1 text-xs font-medium ${stockShortfall(r, waitingFor(r)) > 0 ? 'text-destructive' : 'text-amber-700 dark:text-amber-300'}`}>
@@ -209,7 +224,7 @@ export const StockInventory = ({ adminId, canEdit, userName, onRequest, openDema
                     : <Badge variant="secondary" className="shrink-0">In stock</Badge>}
                 </div>
                 <div className="mt-2 flex items-center gap-2">
-                  {canEdit ? (
+                  {mayEdit(r) ? (
                     <>
                       <Button size="icon" variant="outline" className="h-11 w-11" aria-label="Decrease" onClick={() => setQty(r, r.quantity - 1)}><Minus className="h-4 w-4" /></Button>
                       <Input type="number" inputMode="numeric" className="w-20 text-center font-bold" defaultValue={r.quantity} key={r.quantity}
@@ -239,6 +254,7 @@ export const StockInventory = ({ adminId, canEdit, userName, onRequest, openDema
             <DialogTitle>Edit stock item</DialogTitle>
             <DialogDescription>Change the name, rack or the level at which this item counts as low.</DialogDescription>
           </DialogHeader>
+          {isAdmin&&<Select value={editing?.warehouse_id||'unassigned'} onValueChange={v=>setEditing(r=>r?{...r,warehouse_id:v==='unassigned'?null:v}:r)}><SelectTrigger aria-label="Assign stock warehouse"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="unassigned">Unassigned</SelectItem>{warehouses.data?.warehouses.map(w=><SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent></Select>}
           <div className="grid grid-cols-2 gap-3">
             {([['item', 'Item name'], ['size', 'Size'], ['category', 'Category'], ['location', 'Location / rack'], ['min_qty', 'Low stock at']] as const).map(([k, label]) => (
               <div key={k} className="space-y-1.5">

@@ -1,0 +1,11 @@
+DO $$ DECLARE t text; BEGIN FOREACH t IN ARRAY ARRAY['warehouses','warehouse_members','warehouse_shops','warehouse_categories'] LOOP
+ EXECUTE format('DROP POLICY warehouse_admin_manage ON public.%I',t);
+ EXECUTE format('CREATE POLICY warehouse_admin_insert ON public.%I FOR INSERT TO authenticated WITH CHECK(admin_id=public.get_user_admin_id_secure((SELECT auth.uid())) AND public.get_user_role_secure((SELECT auth.uid()))=''admin'')',t);
+ EXECUTE format('CREATE POLICY warehouse_admin_update ON public.%I FOR UPDATE TO authenticated USING(admin_id=public.get_user_admin_id_secure((SELECT auth.uid())) AND public.get_user_role_secure((SELECT auth.uid()))=''admin'') WITH CHECK(admin_id=public.get_user_admin_id_secure((SELECT auth.uid())) AND public.get_user_role_secure((SELECT auth.uid()))=''admin'')',t);
+ END LOOP; END $$;
+ALTER POLICY warehouse_members_self_read ON public.warehouse_members USING((admin_id=public.get_user_admin_id_secure((SELECT auth.uid())) AND public.get_user_role_secure((SELECT auth.uid()))='admin') OR (profile_id=(SELECT auth.uid()) AND deleted_at IS NULL AND public.warehouse_access(warehouse_id,false)));
+CREATE OR REPLACE FUNCTION public.guard_request_warehouse_handler() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='public' AS $$ BEGIN
+ IF OLD.warehouse_id IS NOT NULL AND auth.role()<>'service_role' AND (NEW.availability_status IS DISTINCT FROM OLD.availability_status OR NEW.availability_note IS DISTINCT FROM OLD.availability_note OR NEW.packed_qty IS DISTINCT FROM OLD.packed_qty OR NEW.packed_note IS DISTINCT FROM OLD.packed_note OR NEW.moved_note IS DISTINCT FROM OLD.moved_note) AND NOT public.warehouse_access(OLD.warehouse_id,true) THEN RAISE EXCEPTION 'Only the assigned warehouse handlers can update availability or fulfilment'; END IF;
+ RETURN NEW; END $$;
+REVOKE ALL ON FUNCTION public.guard_request_warehouse_handler() FROM PUBLIC,anon,authenticated;
+CREATE TRIGGER z_guard_request_warehouse_handler BEFORE UPDATE ON public.stock_requirements FOR EACH ROW EXECUTE FUNCTION public.guard_request_warehouse_handler();

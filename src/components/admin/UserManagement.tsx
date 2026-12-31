@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { generateRandomPassword } from '@/components/admin/CreateTenantDialog';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase } from '@/integrations/supabase/client';
@@ -39,6 +40,13 @@ export const UserManagement = ({ shops: propShops, profiles: propProfiles, onRef
   const { user, profile: currentProfile, refreshProfile, adminId, isSuperAdmin } = useAuth();
   const effectiveAdminId = adminId || (currentProfile as any)?.admin_id || currentProfile?.id;
   const [routeCategories, setRouteCategories] = useState<string[]>([]);
+  const warehouseQuota=useQuery({queryKey:['warehouse-quota',effectiveAdminId],enabled:!!effectiveAdminId,queryFn:async()=>{
+    const [limit,count]=await Promise.all([supabase.from('profiles').select('max_warehouse_users').eq('id',effectiveAdminId).single(),supabase.from('profiles').select('id',{count:'exact',head:true}).eq('admin_id',effectiveAdminId).eq('role','warehouse').is('deleted_at',null)]);
+    if(limit.error||count.error)throw limit.error||count.error;
+    return {limit:limit.data.max_warehouse_users??3,used:count.count||0};
+  }});
+  const warehouseAtLimit=!!warehouseQuota.data && warehouseQuota.data.used>=warehouseQuota.data.limit;
+
   useEffect(() => {
     if (!effectiveAdminId) return;
     let live = true;
@@ -145,6 +153,8 @@ export const UserManagement = ({ shops: propShops, profiles: propProfiles, onRef
   }, [propShops]);
 
   const handleCreateSubUser = useCallback(async () => {
+    if(newUser.role==='warehouse' && warehouseAtLimit){toast.error('Warehouse staff limit reached. Ask the Super Admin to increase it.');return;}
+
     if (!newUser.name || !newUser.email || !newUser.password) {
       toast.error('Name, email, and password are required');
       return;
@@ -187,6 +197,7 @@ export const UserManagement = ({ shops: propShops, profiles: propProfiles, onRef
         if (routeError) toast.error('The staff member was created, but their categories were not assigned: ' + routeError.message);
       }
       window.dispatchEvent(new Event('warehouse-routes-changed'));
+      void warehouseQuota.refetch();
       toast.success(`"${newUser.name}" was added. They will be asked to set their own password the first time they sign in.`, { duration: 7000 });
       setIsCreateOpen(false);
       setNewUser({ name: '', email: '', password: '', role: 'user', shop_id: 'none', warehouse_all_shops: false, warehouse_shop_ids: [], warehouse_categories: [] });
@@ -198,7 +209,7 @@ export const UserManagement = ({ shops: propShops, profiles: propProfiles, onRef
     } finally {
       setCreating(false);
     }
-  }, [newUser, propOnRefresh, fetchData]);
+  }, [newUser, propOnRefresh, fetchData, warehouseAtLimit]);
 
   const handleDelete = useCallback(async () => {
     if (!deleteUser) return;
@@ -388,10 +399,12 @@ export const UserManagement = ({ shops: propShops, profiles: propProfiles, onRef
                 <CardDescription>
                   Manage team members, roles, and shop assignments ({displayProfiles.length} total)
                 </CardDescription>
+                <p className="mt-2 text-xs text-muted-foreground">Warehouse staff: {warehouseQuota.data ? `${warehouseQuota.data.used} / ${warehouseQuota.data.limit} used` : 'Checking limit…'}{warehouseAtLimit ? ' — ask the Super Admin to increase the limit.' : ''}</p>
               </div>
               <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto shrink-0">
                 <Button
                   variant="outline"
+                  disabled={warehouseAtLimit || warehouseQuota.isLoading || warehouseQuota.isError}
                   onClick={() => {
                     setNewUser({ name: '', email: '', password: generateRandomPassword(), role: 'warehouse', shop_id: 'none', warehouse_all_shops: true, warehouse_shop_ids: [], warehouse_categories: routeCategories });
                     setIsCreateOpen(true);

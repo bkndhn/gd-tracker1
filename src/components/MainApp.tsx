@@ -206,7 +206,7 @@ export const MainApp = () => {
         return requirementsEnabled && !isSuperAdmin ? (
           <ErrorBoundary boundary="RequirementsPanel">
             <Suspense fallback={<PageSkeleton variant="requirements" />}>
-              <RequirementsPanel isActive={activeTab === 'requirements'} />
+              <RequirementsPanel />
             </Suspense>
           </ErrorBoundary>
         ) : <div className="text-center text-muted-foreground">Access denied</div>;
@@ -232,6 +232,9 @@ export const MainApp = () => {
         );
     }
   };
+
+  // Stable elements preserve each visited panel and avoid rerendering every hidden panel on navigation.
+  const panelViews=React.useMemo(()=>Object.fromEntries((['gd','dashboard','admin','reports','followups','requirements','super_admin'] as ActiveTab[]).map(tab=>[tab,renderTab(tab)])),[isAdmin,isManager,isSuperAdmin,isWarehouse,requirementsEnabled]);
 
   if (!user) return null;
 
@@ -327,10 +330,10 @@ export const MainApp = () => {
               return (
                 <div
                   key={tab}
-                  className={isCurrent ? 'block w-full min-w-0 animate-in fade-in-50 duration-150' : 'hidden'}
+                  className={isCurrent ? 'block w-full min-w-0' : 'hidden'}
                   aria-hidden={!isCurrent}
                 >
-                  {renderTab(tab)}
+                  {panelViews[tab]}
                 </div>
               );
             })}

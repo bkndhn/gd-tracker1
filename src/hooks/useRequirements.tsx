@@ -12,6 +12,7 @@ export type ReceiptCondition = 'good' | 'partial' | 'mismatch' | 'damaged';
 export interface StockRequirement {
   id: string;
   admin_id: string;
+  warehouse_id?: string | null;
   shop_id: string | null;
   shop_name: string | null;
   requested_by: string;
@@ -52,6 +53,7 @@ export interface StockRequirement {
 }
 
 export interface NewRequirement {
+  warehouse_id?: string | null;
   shop_id: string | null;
   size: string;
   category?: string | null;
@@ -108,23 +110,9 @@ export const useRequirements = () => {
       if (role === 'super_admin' || role === 'admin') {
         // Admins see all requirements across all shops
         roleFiltered = rawData;
-      } else if (role === 'warehouse') {
-        // Warehouse staff: can view all shops if warehouse_all_shops, or only assigned shops
-        if (p?.warehouse_all_shops) {
-          roleFiltered = rawData;
-        } else {
-          const allowedIds: string[] = p?.warehouse_shop_ids || [];
-          roleFiltered = rawData.filter(r => r.shop_id && allowedIds.includes(r.shop_id));
-        }
-      } else if (role === 'manager') {
-        // Shop Manager: strictly isolated to requirements for their managed shop
-        roleFiltered = rawData.filter(r => p?.shop_id && r.shop_id === p.shop_id);
-      } else {
-        // Shop Staff / User: strictly isolated to requirements for their assigned shop or requested by themselves
-        roleFiltered = rawData.filter(r =>
-          r.requested_by === user?.id || (p?.shop_id && r.shop_id === p.shop_id)
-        );
-      }
+      } else if(role==='user') {
+        roleFiltered=rawData.filter(r=>r.requested_by===user?.id && r.shop_id===p?.shop_id);
+      } // Manager and warehouse results are already scoped by the server, including warehouse memberships.
 
       setRequirements(roleFiltered);
       if (!shopRes.error) setShops((shopRes.data || []) as any);
@@ -186,6 +174,7 @@ export const useRequirements = () => {
       const shopName = shops.find(s => s.id === input.shop_id)?.name || null;
       const { data: createdReq, error } = await (supabase.from('stock_requirements') as any).insert({
         admin_id: tenantId,
+        warehouse_id: input.warehouse_id || null,
         shop_id: input.shop_id,
         shop_name: shopName,
         requested_by: user.id,
@@ -243,7 +232,7 @@ export const useRequirements = () => {
     const actorName = p?.name || p?.email || null;
     const patch: any = { status: to, updated_at: now };
 
-    if (to === 'packed') {
+    if (to === 'packed' && !req.warehouse_id) {
       patch.packed_by = user.id; patch.packed_by_name = actorName; patch.packed_at = now;
       patch.packed_qty = extra.packed_qty ?? req.quantity; patch.packed_note = extra.note || null;
     } else if (to === 'moved') {
@@ -278,7 +267,7 @@ export const useRequirements = () => {
       });
 
       // Automatically deduct from warehouse inventory when packed
-      if (to === 'packed') {
+      if (to === 'packed' && !req.warehouse_id) {
         try {
           const { data: invRow } = await supabase
             .from('app_settings')
@@ -366,7 +355,7 @@ export const useRequirements = () => {
       });
 
       // If it was packed previously, restore the inventory quantity
-      if (req.packed_qty || (req.status === 'packed' && req.quantity)) {
+      if (!req.warehouse_id && (req.packed_qty || (req.status === 'packed' && req.quantity))) {
         try {
           const { data: invRow } = await supabase
             .from('app_settings')

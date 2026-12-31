@@ -1,3 +1,4 @@
+import { useWarehouses } from '@/hooks/useWarehouses';
 import { useOptionShopLinks } from '@/hooks/useOptionShopLinks';
 import { optionsForShop } from '@/lib/optionShopMapping';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -85,6 +86,8 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
   const p = profile as any;
   const effectiveAdminId = adminId || p?.admin_id || profile?.id;
   const role = p?.role as string | undefined;
+  const warehouses=useWarehouses();
+  const [warehouseChoice,setWarehouseChoice]=useState('');
   const isWarehouse = role === 'warehouse';
   const isAdmin = role === 'admin' || role === 'super_admin';
   const isManager = role === 'manager';
@@ -112,6 +115,9 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
   const optionLinks=useOptionShopLinks(effectiveAdminId);
   const reqCustomOptions=useMemo(()=>optionsForShop(allReqCustomOptions,form.shop_id,optionLinks.data||[]),[allReqCustomOptions,form.shop_id,optionLinks.data]);
 
+
+  const matchingWarehouses=(warehouses.data?.warehouses||[]).filter(w=>
+    warehouses.data?.shops.some(x=>x.warehouse_id===w.id&&x.shop_id===form.shop_id));
 
   // User's assigned shop (matches LostVisitForm pattern)
   const userShop = useMemo(() => {
@@ -560,12 +566,14 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
 
     if (!Number.isInteger(resolvedQuantity) || resolvedQuantity <= 0) return toast.error('Quantity must be a positive whole number');
     if (!confirmed) {
+      const selectedWarehouse=warehouses.data?.warehouses.find(w=>w.id===warehouseChoice);
       const routeCount = warehouseRoutes.filter(r => r.category.trim().toLowerCase() === resolvedCategory?.trim().toLowerCase()).length;
-      setReviewRows([{ label: 'Shop', value: visibleShops.find(s => s.id === form.shop_id)?.name || '' }, { label: 'Recorded by', value: profile?.name || '' }, ...visibleRequirementFields.map(f => ({ label: f.name, value: finalCustomValues[f.id] || '' })), { label: 'Warehouse routing', value: routeCount ? `${routeCount} category assignment(s), limited to warehouse shop access` : 'No category route configured — admin review required' }]);
+      setReviewRows([{ label: 'Shop', value: visibleShops.find(s => s.id === form.shop_id)?.name || '' }, { label: 'Recorded by', value: profile?.name || '' }, ...visibleRequirementFields.map(f => ({ label: f.name, value: finalCustomValues[f.id] || '' })), { label: 'Warehouse routing', value: selectedWarehouse ? `${selectedWarehouse.name} · ${selectedWarehouse.location} · ${selectedWarehouse.floor}` : routeCount ? `${routeCount} category assignment(s), limited to warehouse shop access` : 'No category route configured — admin review required' }]);
       setReviewOpen(true); return;
     }
     const ok = await createRequirement({
       shop_id: form.shop_id,
+      warehouse_id: warehouseChoice || null,
       size: resolvedSize,
       category: resolvedCategory,
       quantity: resolvedQuantity,
@@ -637,7 +645,7 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
     }
   };
 
-  const canFulfil = (r: StockRequirement) => isAdmin || (isWarehouse && warehouseRoutes.some(w => w.warehouse_id === profile?.id && w.category.trim().toLowerCase() === r.category?.trim().toLowerCase()) && (p?.warehouse_all_shops || p?.warehouse_shop_ids?.includes(r.shop_id)));
+  const canFulfil = (r: StockRequirement) => isAdmin || (r.warehouse_id ? !!warehouses.data?.members.some(m=>m.warehouse_id===r.warehouse_id&&m.profile_id===user?.id) : (isWarehouse && warehouseRoutes.some(w => w.warehouse_id === profile?.id && w.category.trim().toLowerCase() === r.category?.trim().toLowerCase()) && (p?.warehouse_all_shops || p?.warehouse_shop_ids?.includes(r.shop_id))));
   const canReceive = (r: StockRequirement) =>
     isAdmin || isManager || (r.requested_by === user?.id) || (p?.shop_id && r.shop_id === p.shop_id);
 
@@ -740,6 +748,8 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
                   </div>
                 )}
               </div>
+
+              {matchingWarehouses.length>0 && <div className="space-y-2"><Label>Destination warehouse</Label><Select value={warehouseChoice || 'auto'} onValueChange={v=>setWarehouseChoice(v==='auto'?'':v)}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="auto">Auto-route by shop and category</SelectItem>{matchingWarehouses.map(w=><SelectItem key={w.id} value={w.id}>{w.name} · {[w.location,w.floor].filter(Boolean).join(' / ')}</SelectItem>)}</SelectContent></Select><p className="text-xs text-muted-foreground">One matching warehouse is selected automatically. If several handle the category, choose one.</p></div>}
 
               {/* 2. Dynamic Requirement Custom Fields (Configured in Admin -> Custom Fields -> Requirement / Stock Fields) */}
               {visibleRequirementFields.length > 0 ? (
@@ -1382,7 +1392,7 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
         </TabsContent>
         <TabsContent value="stock" className="mt-4">
           <StockInventory openDemand={openDemand} adminId={effectiveAdminId} canEdit={isAdmin || isManager || isWarehouse} userName={p?.name || 'Staff'}
-            onRequest={canRaise ? (it) => { setForm(f => ({ ...f, note: [it.item, it.size && `Size ${it.size}`, it.category].filter(Boolean).join(' · ') })); setActiveTab('raise'); toast.success('Fill quantity and send your request'); } : undefined} />
+            onRequest={canRaise ? (it) => { setWarehouseChoice(it.warehouse_id||''); setForm(f => ({ ...f, note: [it.item, it.size && `Size ${it.size}`, it.category].filter(Boolean).join(' · ') })); setActiveTab('raise'); toast.success('Fill quantity and send your request'); } : undefined} />
         </TabsContent>
         <TabsContent value="predictive" className="mt-4">
           <PredictiveReorderPanel />
