@@ -1402,6 +1402,7 @@ export type Database = {
           size: string
           updated_at: string
           updated_by_name: string | null
+          warehouse_id: string | null
         }
         ComputedFields: never
         Insert: {
@@ -1416,6 +1417,7 @@ export type Database = {
           size?: string
           updated_at?: string
           updated_by_name?: string | null
+          warehouse_id?: string | null
         }
         Update: {
           admin_id?: string
@@ -1429,8 +1431,17 @@ export type Database = {
           size?: string
           updated_at?: string
           updated_by_name?: string | null
+          warehouse_id?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "stock_items_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       stock_requirement_events: {
         Row: {
@@ -1519,6 +1530,7 @@ export type Database = {
           status: string
           updated_at: string
           urgency: string
+          warehouse_id: string | null
         }
         ComputedFields: never
         Insert: {
@@ -1562,6 +1574,7 @@ export type Database = {
           status?: string
           updated_at?: string
           urgency?: string
+          warehouse_id?: string | null
         }
         Update: {
           admin_id?: string
@@ -1604,6 +1617,7 @@ export type Database = {
           status?: string
           updated_at?: string
           urgency?: string
+          warehouse_id?: string | null
         }
         Relationships: [
           {
@@ -1611,6 +1625,13 @@ export type Database = {
             columns: ["shop_id"]
             isOneToOne: false
             referencedRelation: "shops"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_requirements_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
             referencedColumns: ["id"]
           },
         ]
@@ -1935,6 +1956,45 @@ export type Database = {
           },
         ]
       }
+      warehouse_categories: {
+        Row: {
+          admin_id: string
+          category: string
+          created_at: string
+          deleted_at: string | null
+          id: string
+          updated_at: string
+          warehouse_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          admin_id: string
+          category: string
+          created_at?: string
+          deleted_at?: string | null
+          id?: string
+          updated_at?: string
+          warehouse_id: string
+        }
+        Update: {
+          admin_id?: string
+          category?: string
+          created_at?: string
+          deleted_at?: string | null
+          id?: string
+          updated_at?: string
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "warehouse_categories_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       warehouse_category_routes: {
         Row: {
           admin_id: string
@@ -1973,6 +2033,135 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      warehouse_members: {
+        Row: {
+          admin_id: string
+          created_at: string
+          deleted_at: string | null
+          id: string
+          profile_id: string
+          updated_at: string
+          warehouse_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          admin_id: string
+          created_at?: string
+          deleted_at?: string | null
+          id?: string
+          profile_id: string
+          updated_at?: string
+          warehouse_id: string
+        }
+        Update: {
+          admin_id?: string
+          created_at?: string
+          deleted_at?: string | null
+          id?: string
+          profile_id?: string
+          updated_at?: string
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "warehouse_members_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "warehouse_members_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      warehouse_shops: {
+        Row: {
+          admin_id: string
+          created_at: string
+          deleted_at: string | null
+          id: string
+          shop_id: string
+          updated_at: string
+          warehouse_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          admin_id: string
+          created_at?: string
+          deleted_at?: string | null
+          id?: string
+          shop_id: string
+          updated_at?: string
+          warehouse_id: string
+        }
+        Update: {
+          admin_id?: string
+          created_at?: string
+          deleted_at?: string | null
+          id?: string
+          shop_id?: string
+          updated_at?: string
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "warehouse_shops_shop_id_fkey"
+            columns: ["shop_id"]
+            isOneToOne: false
+            referencedRelation: "shops"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "warehouse_shops_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      warehouses: {
+        Row: {
+          admin_id: string
+          created_at: string
+          deleted_at: string | null
+          floor: string
+          id: string
+          location: string
+          name: string
+          note: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          admin_id: string
+          created_at?: string
+          deleted_at?: string | null
+          floor?: string
+          id?: string
+          location?: string
+          name: string
+          note?: string
+          updated_at?: string
+        }
+        Update: {
+          admin_id?: string
+          created_at?: string
+          deleted_at?: string | null
+          floor?: string
+          id?: string
+          location?: string
+          name?: string
+          note?: string
+          updated_at?: string
+        }
+        Relationships: []
       }
       weekly_digests: {
         Row: {
@@ -2170,11 +2359,25 @@ export type Database = {
         Args: { _user_id: string }
         Returns: undefined
       }
+      scoped_requirement: {
+        Args: {
+          _admin: string
+          _category: string
+          _requester: string
+          _shop: string
+          _warehouse: string
+        }
+        Returns: boolean
+      }
       tenant_feature_enabled: {
         Args: { _admin_id: string; _feature: string }
         Returns: boolean
       }
       verify_cron_secret: { Args: { _secret: string }; Returns: boolean }
+      warehouse_access: {
+        Args: { _warehouse: string; _write?: boolean }
+        Returns: boolean
+      }
     }
     Enums: {
       [_ in never]: never
