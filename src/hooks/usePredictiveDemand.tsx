@@ -75,15 +75,12 @@ export const usePredictiveDemand = (initialEntries?: InsightEntry[]) => {
     let cancelled = false;
     const fetchInventory = async () => {
       try {
-        const { data } = await supabase
-          .from('app_settings')
-          .select('value')
-          .eq('key', 'warehouse_inventory')
-          .eq('admin_id', adminId)
-          .maybeSingle();
-
-        if (!cancelled && data?.value && Array.isArray(data.value)) {
-          setInventory(data.value as unknown as WarehouseInventoryItem[]);
+        const { data, error } = await supabase.from('stock_items').select('category,size,quantity,min_qty').eq('admin_id',adminId);
+        if(error)throw error;
+        if(!cancelled && data){
+          const grouped=new Map<string,WarehouseInventoryItem>();
+          for(const row of data){const key=`${row.category.trim().toLowerCase()}|${row.size.trim().toLowerCase()}`;const old=grouped.get(key);grouped.set(key,{category:row.category,size:row.size,on_hand:(old?.on_hand||0)+row.quantity,reorder_point:(old?.reorder_point||0)+row.min_qty});}
+          setInventory([...grouped.values()]);
         }
       } catch (err) {
         if (import.meta.env.DEV) console.error('Failed to load warehouse inventory', err);

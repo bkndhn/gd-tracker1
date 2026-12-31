@@ -89,7 +89,7 @@ export const useRequirements = () => {
   const role = p?.role as string | undefined;
   const tenantId = role === 'admin' || role === 'super_admin' ? p?.id : p?.admin_id;
   const isWarehouse = role === 'warehouse';
-  const canFulfil = isWarehouse || role === 'admin' || role === 'super_admin';
+  const canFulfil = isWarehouse || role === 'manager' || role === 'admin' || role === 'super_admin';
 
   const fetchAll = useCallback(async () => {
     if (!tenantId) { setLoading(false); return; }
@@ -232,7 +232,7 @@ export const useRequirements = () => {
     const actorName = p?.name || p?.email || null;
     const patch: any = { status: to, updated_at: now };
 
-    if (to === 'packed' && !req.warehouse_id) {
+    if (to === 'packed') {
       patch.packed_by = user.id; patch.packed_by_name = actorName; patch.packed_at = now;
       patch.packed_qty = extra.packed_qty ?? req.quantity; patch.packed_note = extra.note || null;
     } else if (to === 'moved') {

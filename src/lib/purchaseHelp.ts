@@ -27,8 +27,8 @@ export interface PurchaseNeed {
   onHand: number;
 }
 
-export interface VisitDemand { category: string; size: string; shop_id: string | null; shop_name?: string | null; created_at: string }
-export interface ShelfStock { category: string | null; size: string | null; quantity: number }
+export interface VisitDemand { category: string; size: string; shop_id: string | null; shop_name?: string | null; reason?:string; created_at: string }
+export interface ShelfStock { category: string | null; size: string | null; quantity: number; warehouse_id?:string|null }
 export interface PurchaseSources { visits?: VisitDemand[]; stock?: ShelfStock[] }
 
 type Row = Pick<StockRequirement, 'status' | 'quantity' | 'packed_qty' | 'availability_status'>;

@@ -1,3 +1,6 @@
+import { useWarehouses } from '@/hooks/useWarehouses';
+import { useAuth } from '@/hooks/useAuth';
+import { Select,SelectTrigger,SelectValue,SelectContent,SelectItem } from '@/components/ui/select';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { supabase } from '@/integrations/supabase/client';
@@ -12,6 +15,9 @@ import { formatISTDateTime } from '@/lib/dateUtils';
 interface Stored { rows: StockLevelRow[]; uploaded_by: string; uploaded_at: string; file: string }
 
 export const StockLevelsImport = ({ adminId, canSave, userName }: { adminId?: string; canSave: boolean; userName: string }) => {
+  const warehouses=useWarehouses(); const {isAdmin,user}=useAuth();
+  const [warehouseId,setWarehouseId]=useState('');
+  const allowedWarehouses=warehouses.data?.warehouses.filter(w=>isAdmin||warehouses.data?.members.some(m=>m.warehouse_id===w.id&&m.profile_id===user?.id))||[];
   const fileRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<{ rows: StockLevelRow[]; errors: string[]; file: string } | null>(null);
   const [current, setCurrent] = useState<Stored | null>(null);
@@ -19,10 +25,14 @@ export const StockLevelsImport = ({ adminId, canSave, userName }: { adminId?: st
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!adminId) return;
-    supabase.from('app_settings').select('value').eq('admin_id', adminId).eq('key', 'stock_levels').maybeSingle()
-      .then(({ data }) => data?.value && setCurrent(data.value as unknown as Stored));
-  }, [adminId]);
+    setCurrent(null);setPreview(null);
+    if(!adminId||!warehouseId)return;
+    let active=true;
+    supabase.from('stock_items').select('item,size,category,location,quantity,updated_at,updated_by_name').eq('admin_id',adminId).eq('warehouse_id',warehouseId).then(({data,error})=>{
+      if(active&&error)toast.error('Could not load warehouse stock');
+      if(active&&data?.length)setCurrent({rows:data,uploaded_by:data[0].updated_by_name||'Handler',uploaded_at:data[0].updated_at,file:'Current warehouse stock'});
+    });return()=>{active=false;};
+  }, [adminId,warehouseId]);
 
   const onFile = async (f: File) => {
     try {
@@ -37,15 +47,11 @@ export const StockLevelsImport = ({ adminId, canSave, userName }: { adminId?: st
   const save = async () => {
     if (!preview || !adminId) return;
     setSaving(true);
-    const value: Stored = { rows: preview.rows, uploaded_by: userName, uploaded_at: new Date().toISOString(), file: preview.file };
-    const { data: existing } = await supabase.from('app_settings').select('id').eq('admin_id', adminId).eq('key', 'stock_levels').maybeSingle();
-    const res = existing
-      ? await supabase.from('app_settings').update({ value: value as any }).eq('id', existing.id)
-      : await supabase.from('app_settings').insert({ admin_id: adminId, key: 'stock_levels', value: value as any });
-    if (res.error) { setSaving(false); return toast.error('Save failed: ' + res.error.message); }
+    if(!warehouseId){setSaving(false);return toast.error('Select a warehouse before saving');}
+    const value: Stored = {rows:preview.rows,uploaded_by:userName,uploaded_at:new Date().toISOString(),file:preview.file};
     // Also push quantities into warehouse stock so shop staff and the queue see them.
     const sb = supabase as any;
-    const { data: ex } = await sb.from('stock_items').select('id,item,size,location').eq('admin_id', adminId).limit(5000);
+    const { data: ex } = await sb.from('stock_items').select('id,item,size,location').eq('admin_id', adminId).eq('warehouse_id',warehouseId).limit(5000);
     const { updates, inserts } = planStockMerge(preview.rows, ex || []);
     let failed = 0;
     for (const u of updates) {
@@ -54,7 +60,7 @@ export const StockLevelsImport = ({ adminId, canSave, userName }: { adminId?: st
     }
     if (inserts.length) {
       const { error } = await sb.from('stock_items').insert(inserts.map((r) => ({
-        admin_id: adminId, item: r.item || '', size: r.size || '', category: r.category || '', location: r.location || '',
+        admin_id: adminId, warehouse_id:warehouseId, item: r.item || '', size: r.size || '', category: r.category || '', location: r.location || '',
         quantity: r.quantity, min_qty: 0, updated_by_name: userName,
       })));
       if (error) failed += inserts.length;
@@ -82,13 +88,15 @@ export const StockLevelsImport = ({ adminId, canSave, userName }: { adminId?: st
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
+        <Select value={warehouseId} onValueChange={setWarehouseId}><SelectTrigger aria-label="Warehouse for stock import"><SelectValue placeholder="Select warehouse to import into"/></SelectTrigger><SelectContent>{allowedWarehouses.map(w=><SelectItem key={w.id} value={w.id}>{w.name} · {w.floor||w.location}</SelectItem>)}</SelectContent></Select>
+
         <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" className="hidden"
           onChange={(e) => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = ''; }} />
         <div className="flex flex-col sm:flex-row gap-2">
           <Button variant="outline" className="min-h-[48px]" onClick={() => fileRef.current?.click()}><Upload className="h-4 w-4 mr-2" /> Choose file</Button>
           {preview && (
             <>
-              <Button className="min-h-[48px]" disabled={!canSave || saving || preview.rows.length === 0} onClick={save}>
+              <Button className="min-h-[48px]" disabled={!canSave || !warehouseId || saving || preview.rows.length === 0} onClick={save}>
                 <Save className="h-4 w-4 mr-2" /> {saving ? 'Saving…' : `Save ${preview.rows.length} lines`}
               </Button>
               <Button variant="ghost" className="min-h-[48px]" onClick={() => setPreview(null)}>Cancel</Button>

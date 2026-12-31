@@ -1,3 +1,4 @@
+import { matchingWarehouses as matchWarehouseRoutes } from '@/lib/warehouseScope';
 import { useWarehouses } from '@/hooks/useWarehouses';
 import { useOptionShopLinks } from '@/hooks/useOptionShopLinks';
 import { optionsForShop } from '@/lib/optionShopMapping';
@@ -550,6 +551,11 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
       resolvedCategory = opt ? opt.value : String(rawVal).trim();
     }
 
+    const destinations=matchWarehouseRoutes((warehouses.data?.warehouses||[]).map(w=>({id:w.id,shops:warehouses.data?.shops.filter(x=>x.warehouse_id===w.id).map(x=>x.shop_id)||[],categories:warehouses.data?.categories.filter(x=>x.warehouse_id===w.id).map(x=>x.category)||[]})),form.shop_id,resolvedCategory||'');
+    if(warehouseChoice && !destinations.includes(warehouseChoice))return toast.error('Choose a warehouse that handles this category and shop');
+    if(!warehouseChoice && destinations.length>1)return toast.error('Several warehouses handle this item. Choose the destination.');
+    const destination=warehouseChoice||destinations[0]||null;
+
     // Prepare human-readable values for custom_values mapping
     const finalCustomValues: Record<string, string> = {};
     Object.entries(customFormValues).forEach(([fId, val]) => {
@@ -566,14 +572,14 @@ export const RequirementsPanel = ({ isActive }: { isActive?: boolean } = {}) => 
 
     if (!Number.isInteger(resolvedQuantity) || resolvedQuantity <= 0) return toast.error('Quantity must be a positive whole number');
     if (!confirmed) {
-      const selectedWarehouse=warehouses.data?.warehouses.find(w=>w.id===warehouseChoice);
+      const selectedWarehouse=warehouses.data?.warehouses.find(w=>w.id===destination);
       const routeCount = warehouseRoutes.filter(r => r.category.trim().toLowerCase() === resolvedCategory?.trim().toLowerCase()).length;
       setReviewRows([{ label: 'Shop', value: visibleShops.find(s => s.id === form.shop_id)?.name || '' }, { label: 'Recorded by', value: profile?.name || '' }, ...visibleRequirementFields.map(f => ({ label: f.name, value: finalCustomValues[f.id] || '' })), { label: 'Warehouse routing', value: selectedWarehouse ? `${selectedWarehouse.name} · ${selectedWarehouse.location} · ${selectedWarehouse.floor}` : routeCount ? `${routeCount} category assignment(s), limited to warehouse shop access` : 'No category route configured — admin review required' }]);
       setReviewOpen(true); return;
     }
     const ok = await createRequirement({
       shop_id: form.shop_id,
-      warehouse_id: warehouseChoice || null,
+      warehouse_id: destination,
       size: resolvedSize,
       category: resolvedCategory,
       quantity: resolvedQuantity,

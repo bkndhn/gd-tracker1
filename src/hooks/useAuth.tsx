@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState, useMemo } from 'react';
 import { User } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 import { cacheClear } from '@/lib/offlineDb';
@@ -26,16 +26,19 @@ const fetchSuperAdminEmail = async (): Promise<string | null> => {
   }
 };
 
-export const useAuth = () => {
+const useAuthState = () => {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let lastLoadedId: string | null = null;
+    let alive=true;
+    const load=(id:string)=>{if(lastLoadedId===id)return;lastLoadedId=id;setTimeout(()=>{if(alive)void fetchProfile(id);},0);};
     supabase.auth.getSession().then(({ data: { session } }) => {
       setUser(session?.user || null);
       if (session?.user) {
-        fetchProfile(session.user.id);
+        load(session.user.id);
       } else {
         setLoading(false);
       }
@@ -43,12 +46,14 @@ export const useAuth = () => {
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (event, session) => {
-        setUser(session?.user || null);
+        setUser(previous => event==='TOKEN_REFRESHED' && previous?.id===session?.user?.id ? previous : session?.user || null);
         if (session?.user) {
           // Auth callbacks run inside the auth lock. Defer database work until it is released.
           const id = session.user.id;
-          setTimeout(() => { void fetchProfile(id); }, 0);
+          if(event==='USER_UPDATED'){lastLoadedId=null;}
+          load(id);
         } else {
+          lastLoadedId=null;
           setProfile(null);
           localStorage.removeItem(PROFILE_CACHE_KEY);
           setLoading(false);
@@ -56,7 +61,7 @@ export const useAuth = () => {
       }
     );
 
-    return () => subscription.unsubscribe();
+    return () => {alive=false;subscription.unsubscribe();};
   }, []);
 
   const fetchProfile = async (userId: string, retryCount = 0) => {
@@ -192,7 +197,7 @@ export const useAuth = () => {
   };
 
   const signOut = async () => {
-    await logAudit({ action: 'logout' });
+    void logAudit({ action: 'logout' }).catch(()=>{});
     localStorage.removeItem(PROFILE_CACHE_KEY);
     localStorage.removeItem('gd_app_data');
     void cacheClear();
@@ -213,7 +218,7 @@ export const useAuth = () => {
     await fetchProfile(user.id);
   };
 
-  return {
+  return useMemo(()=>({
     user,
     profile,
     loading,
@@ -227,6 +232,18 @@ export const useAuth = () => {
     isAdmin: profile?.role === 'admin',
     isManager: profile?.role === 'manager',
     userShopId: profile?.shop_id,
-    adminId: profile?.admin_id,
-  };
+    adminId: profile?.role === 'admin' ? profile.id : profile?.admin_id,
+  }),[user,profile,loading]);
+};
+
+
+const AuthContext = createContext<ReturnType<typeof useAuthState> | null>(null);
+export const AuthProvider = ({children}: {children: React.ReactNode}) => {
+  const state=useAuthState();
+  return <AuthContext.Provider value={state}>{children}</AuthContext.Provider>;
+};
+export const useAuth = () => {
+  const state=useContext(AuthContext);
+  if(!state)throw new Error('useAuth must be used within AuthProvider');
+  return state;
 };

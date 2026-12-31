@@ -126,10 +126,10 @@ export const MainApp = () => {
       if (activeTab !== 'super_admin') {
         setActiveTab('super_admin');
       }
-    } else if (!isAdmin && !isManager && activeTab !== 'gd' && activeTab !== 'requirements') {
+    } else if (!isAdmin && !isManager && !isWarehouse && activeTab !== 'gd' && activeTab !== 'requirements') {
       setActiveTab('gd');
     }
-    if (isWarehouse && activeTab !== 'requirements' && requirementsEnabled) {
+    if (isWarehouse && activeTab !== 'requirements' && activeTab !== 'reports' && requirementsEnabled) {
       setActiveTab('requirements');
     }
     if (isManager && !isAdmin && activeTab === 'admin') {

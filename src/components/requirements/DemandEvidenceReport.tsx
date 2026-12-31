@@ -1,0 +1,14 @@
+import {buildDemandEvidence} from '@/lib/demandEvidence';
+import type {VisitDemand,ShelfStock} from '@/lib/purchaseHelp';
+import type {StockRequirement} from '@/hooks/useRequirements';
+import type {ReportPeriod} from '@/lib/reportPeriod';
+import {exportTableToExcel,exportTableToPDF} from '@/lib/insightExports';
+import {Button} from '@/components/ui/button';
+export function DemandEvidenceReport({visits,rows,stock,period}:{visits:VisitDemand[];rows:StockRequirement[];stock:ShelfStock[];period:ReportPeriod}){
+ const evidence=buildDemandEvidence(visits,rows,stock,period);
+ const table=()=>({title:'Lost visits & stock request evidence',subtitle:`${period.label} · stock quantities are current · one row per shop and item`,columns:['Shop','Category','Size','Lost visits','Explicit no/low-stock visits','Stock requests','Unavailable requests','Waiting units','Unsupplied units','Warehouse units now','Action','Visit reasons'],rows:evidence.map(e=>[e.shop,e.category,e.size,e.visits,e.stockVisits,e.requests,e.unavailable,e.waiting,e.short,e.onHand,e.stockVisits>0&&!e.requests?'Raise stock request':e.short>e.onHand?'Purchase review':e.waiting?'Chase fulfilment':'Review visit reasons',e.reasons.join(' | ')]),fileName:`demand-evidence-${period.label.replace(/[^\w-]/g,'-')}`});
+ return <section className="rounded-xl border bg-muted/20 p-3 space-y-3"><div className="flex flex-wrap items-center gap-2 justify-between"><div><h3 className="font-semibold">Lost visits → stock requests → purchase action</h3><p className="text-xs text-muted-foreground">Only explicit no/low-stock reasons count as stockout visits. Other lost visits stay visible separately.</p></div><div className="flex gap-2"><Button variant="outline" className="min-h-11" disabled={!evidence.length} onClick={()=>exportTableToExcel(table())}>Evidence Excel</Button><Button variant="outline" className="min-h-11" disabled={!evidence.length} onClick={()=>exportTableToPDF(table())}>Evidence PDF</Button></div></div>
+ {!evidence.length&&<p className="text-sm text-muted-foreground">No visits or requests in this period.</p>}
+ <div className="space-y-2">{evidence.map((e,i)=><div key={i} className="rounded-xl border bg-card p-3"><p className="font-medium break-words">{e.category} · {e.size} · {e.shop}</p><p className="text-xs text-muted-foreground">{e.visits} lost visits · {e.stockVisits} confirmed no/low stock · {e.requests} requests · {e.unavailable} unavailable</p><p className="text-sm mt-1">{e.short} not supplied · {e.waiting} units in the pipeline · {e.onHand} units on the shelf now</p><p className="text-xs font-medium text-primary mt-1">{e.stockVisits>0&&!e.requests?'No matching stock request — raise one from Requirements.':e.short>e.onHand?'Supply cannot cover the shortfall — review the buying list below.':e.waiting?'Chase packing or delivery before ordering again.':'Review customer reasons before buying.'}</p></div>)}</div>
+ </section>;
+}

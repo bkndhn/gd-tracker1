@@ -1,3 +1,6 @@
+import { DemandEvidenceReport } from './DemandEvidenceReport';
+import { useWarehouses } from '@/hooks/useWarehouses';
+import { Select,SelectTrigger,SelectContent,SelectItem,SelectValue } from '@/components/ui/select';
 import { ReportPeriodPicker } from '@/components/ReportPeriodPicker';
 import { reportPeriod } from '@/lib/reportPeriod';
 import { useMemo, useState } from 'react';
@@ -25,15 +28,19 @@ const PERIODS = [7, 30, 90];
 /** Buying list from shop requests that were not supplied, customers who left without the item, and warehouse stock. */
 export function PurchaseHelpReport({ rows }: { rows: StockRequirement[] }) {
   const { adminId } = useAuth();
-  const sources = usePurchaseSources(adminId);
+  const warehouses=useWarehouses();
+  const [warehouseId,setWarehouseId]=useState('all');
   const [days, setDays] = useState(30);
   const [from,setFrom] = useState('');
   const [to,setTo] = useState('');
   const period = reportPeriod(days, from, to);
+  const sources = usePurchaseSources(adminId,from?Date.parse(`${from}T00:00:00+05:30`):undefined);
+  const scopedRows=useMemo(()=>warehouseId==='all'?rows:rows.filter(r=>r.warehouse_id===warehouseId),[rows,warehouseId]);
+  const scopedSources=useMemo(()=>warehouseId==='all'?sources.data||{}:{stock:sources.data?.stock?.filter(s=>s.warehouse_id===warehouseId)||[],visits:sources.data?.visits?.filter(v=>warehouses.data?.shops.some(s=>s.warehouse_id===warehouseId&&s.shop_id===v.shop_id)&&warehouses.data?.categories.some(c=>c.warehouse_id===warehouseId&&c.category.trim().toLowerCase()===v.category.trim().toLowerCase()))||[]},[warehouseId,sources.data,warehouses.data]);
   const [ai, setAi] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
-  const needs = useMemo(() => buildPurchaseNeeds(rows, period.days, period.end, sources.data || {}, period.start), [rows, days, from, to, sources.data]);
-  const arrived = useMemo(() => countArrivedSince(rows, period.days, period.end, sources.data?.visits || [], period.start), [rows, days, from, to, sources.data]);
+  const needs = useMemo(() => buildPurchaseNeeds(scopedRows, period.days, period.end, scopedSources, period.start), [scopedRows, days, from, to, scopedSources]);
+  const arrived = useMemo(() => countArrivedSince(scopedRows, period.days, period.end, scopedSources.visits || [], period.start), [scopedRows, days, from, to, scopedSources]);
   const totalShort = needs.reduce((a, n) => a + n.shortQty, 0);
   const totalUnmet = needs.reduce((a, n) => a + n.unmetVisits, 0);
   const totalSuggested = needs.reduce((a, n) => a + n.suggestedQty, 0);
@@ -55,7 +62,7 @@ export function PurchaseHelpReport({ rows }: { rows: StockRequirement[] }) {
         body: {
           mode: 'summary', context: 'purchase',
           data: {
-            period_days: period.days, period: period.label, customers_with_stock_since: arrived,
+            period_days: period.days, period: period.label, warehouse: warehouses.data?.warehouses.find(w=>w.id===warehouseId)?.name||'Permitted warehouses', customers_with_stock_since: arrived,
             items: needs.slice(0, 40).map(({ key, lastAskedAt, weeklyRate, ...n }) => ({ ...n, per_week: Number(weeklyRate.toFixed(1)) })),
           },
         },
@@ -77,6 +84,7 @@ export function PurchaseHelpReport({ rows }: { rows: StockRequirement[] }) {
         <CardDescription>What to buy, from three things: stock shops asked for but did not get, customers who left without the item, and what the warehouse holds now.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
+        <Select value={warehouseId} onValueChange={v=>{setWarehouseId(v);setAi('');}}><SelectTrigger aria-label="Purchase report warehouse"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="all">All permitted warehouses</SelectItem>{warehouses.data?.warehouses.map(w=><SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent></Select>
         <ReportPeriodPicker days={days} from={from} to={to} onChange={(d,f,t)=>{setDays(d);setFrom(f);setTo(t);setAi('');}} />
         <p className="text-xs text-muted-foreground">Demand period: {period.label}. Warehouse quantities are current, not historical.</p>
 
@@ -84,6 +92,7 @@ export function PurchaseHelpReport({ rows }: { rows: StockRequirement[] }) {
         {sources.isError && <p role="alert" className="text-xs text-destructive">Customer visits and warehouse stock could not be loaded — this list shows shop requests only.</p>}
 
         <ArrivalBanner />
+        <DemandEvidenceReport visits={scopedSources.visits||[]} stock={scopedSources.stock||[]} rows={scopedRows} period={period} />
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <div className="rounded-xl border bg-primary/5 p-3"><p className="text-xs text-muted-foreground">Items to buy</p><p className="text-xl font-bold">{needs.length}</p></div>

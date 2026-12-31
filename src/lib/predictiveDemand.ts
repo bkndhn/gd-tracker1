@@ -109,7 +109,7 @@ export function computePredictiveDemand(
 
   const committedMap = new Map<string, number>();
   requirements.forEach((r) => {
-    if (r.status === 'requested' || r.status === 'packed' || r.status === 'moved') {
+    if (r.status === 'requested' || (!r.warehouse_id && (r.status === 'packed' || r.status === 'moved'))) {
       const sz = (r.size || '').trim().toLowerCase();
       const cat = (r.category || '').trim().toLowerCase();
       const key = cat ? `${cat}___${sz}` : sz;

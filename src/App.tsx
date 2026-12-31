@@ -1,3 +1,4 @@
+import { AuthProvider } from '@/hooks/useAuth';
 import UiSamples from "./pages/UiSamples";
 import React from "react";
 import { Toaster } from "@/components/ui/toaster";
@@ -32,6 +33,7 @@ const App: React.FC = () => {
   return (
     <ErrorBoundary boundary="root">
       <QueryClientProvider client={queryClient}>
+        <AuthProvider>
         <I18nProvider>
         <TooltipProvider>
           {/* Universal status bar fill for standalone mobile PWAs (iOS & Android notches) */}
@@ -58,6 +60,7 @@ const App: React.FC = () => {
           </ExportJobsProvider>
         </TooltipProvider>
         </I18nProvider>
+        </AuthProvider>
       </QueryClientProvider>
     </ErrorBoundary>
   );

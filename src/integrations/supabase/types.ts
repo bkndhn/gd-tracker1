@@ -2126,6 +2126,55 @@ export type Database = {
           },
         ]
       }
+      warehouse_stock_moves: {
+        Row: {
+          admin_id: string
+          created_at: string
+          id: string
+          quantity: number
+          requirement_id: string
+          reverted_at: string | null
+          stock_item_id: string
+          warehouse_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          admin_id: string
+          created_at?: string
+          id?: string
+          quantity: number
+          requirement_id: string
+          reverted_at?: string | null
+          stock_item_id: string
+          warehouse_id: string
+        }
+        Update: {
+          admin_id?: string
+          created_at?: string
+          id?: string
+          quantity?: number
+          requirement_id?: string
+          reverted_at?: string | null
+          stock_item_id?: string
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "warehouse_stock_moves_requirement_id_fkey"
+            columns: ["requirement_id"]
+            isOneToOne: false
+            referencedRelation: "stock_requirements"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "warehouse_stock_moves_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       warehouses: {
         Row: {
           admin_id: string
