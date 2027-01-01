@@ -400,9 +400,7 @@ export const CustomFieldManagement = () => {
     if (!deleteField) return;
     setIsDeletingField(true);
     try {
-      const { error } = await (supabase.from('custom_fields') as any)
-        .update({ deleted_at: new Date().toISOString() })
-        .eq('id', deleteField.id);
+      const { error } = await (supabase as any).rpc('soft_delete_record', { _kind: 'custom_field', _id: deleteField.id });
       if (error) throw error;
       toast.success('Field deleted');
       setDeleteField(null);
@@ -498,9 +496,7 @@ export const CustomFieldManagement = () => {
     if (!deleteOption) return;
     setIsDeletingOption(true);
     try {
-      const { error } = await (supabase.from('custom_field_options') as any)
-        .update({ deleted_at: new Date().toISOString() })
-        .eq('id', deleteOption.id);
+      const { error } = await (supabase as any).rpc('soft_delete_record', { _kind: 'custom_field_option', _id: deleteOption.id });
       if (error) throw error;
       toast.success('Option deleted');
       setDeleteOption(null);

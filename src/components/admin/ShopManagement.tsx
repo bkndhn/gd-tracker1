@@ -221,9 +221,10 @@ export const ShopManagement = ({ onRefresh }: ShopManagementProps) => {
 
       // Soft delete standard option
       try {
-        await (supabase.from('custom_field_options') as any)
-          .update({ deleted_at: new Date().toISOString() })
-          .eq('legacy_id', deletingShop.id);
+        const { data: linked } = await (supabase.from('custom_field_options') as any)
+          .select('id').eq('legacy_id', deletingShop.id).is('deleted_at', null);
+        await Promise.all((linked || []).map((o: { id: string }) =>
+          (supabase as any).rpc('soft_delete_record', { _kind: 'custom_field_option', _id: o.id })));
       } catch {}
 
       toast.success(`Shop "${deletingShop.name}" deleted`);

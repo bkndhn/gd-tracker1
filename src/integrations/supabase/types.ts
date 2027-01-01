@@ -2418,6 +2418,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      soft_delete_record: {
+        Args: { _id: string; _kind: string }
+        Returns: boolean
+      }
       tenant_feature_enabled: {
         Args: { _admin_id: string; _feature: string }
         Returns: boolean

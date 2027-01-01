@@ -68,7 +68,6 @@ export const NotificationBell = () => {
             table: 'goods_damaged_entries'
           },
           async (payload) => {
-            if (import.meta.env.DEV) console.log('New lost sale notification:', payload);
             
             const newEntry = payload.new as any;
             

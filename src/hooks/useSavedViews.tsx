@@ -87,9 +87,7 @@ export function useSavedViews(page: SavedViewPage) {
 
   const deleteView = useCallback(async (id: string) => {
     try {
-      const { error } = await (supabase.from('saved_views') as any)
-        .update({ deleted_at: new Date().toISOString() })
-        .eq('id', id);
+      const { error } = await (supabase as any).rpc('soft_delete_record', { _kind: 'saved_view', _id: id });
       if (error) throw error;
       setViews(prev => prev.filter(v => v.id !== id));
       toast.success('View deleted');

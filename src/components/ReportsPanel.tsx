@@ -208,7 +208,6 @@ export const ReportsPanel = ({ defaultTab }: ReportsPanelProps = {}) => {
         throw entriesError;
       }
 
-      if (import.meta.env.DEV) console.log('Fetched entries:', entriesData);
 
       // Get entry IDs to filter images
       const entryIds = entriesData.map(e => e.id);
@@ -230,7 +229,7 @@ export const ReportsPanel = ({ defaultTab }: ReportsPanelProps = {}) => {
         }
       }
 
-      if (import.meta.env.DEV) console.log('Fetched images for entries:', imagesData);
+      if (import.meta.env.DEV) console.log('Fetched images for entries:', imagesData?.length ?? 0);
 
       // Shops table remains (branch RLS); everything else comes from custom fields
       let shopsQuery = supabase.from('shops').select('*').is('deleted_at', null).order('name');

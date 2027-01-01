@@ -74,8 +74,8 @@ export const ScheduledEmailReports = () => {
 
   const remove = async () => {
     if (!toDelete) return;
-    await (supabase.from('scheduled_email_reports') as any)
-      .update({ deleted_at: new Date().toISOString() }).eq('id', toDelete.id);
+    const { error } = await (supabase as any).rpc('soft_delete_record', { _kind: 'scheduled_report', _id: toDelete.id });
+    if (error) toast.error(error.message || 'Could not remove the schedule');
     setToDelete(null);
     fetch();
   };
